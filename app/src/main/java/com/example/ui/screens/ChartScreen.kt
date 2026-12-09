@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import android.content.Intent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -16,24 +15,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,7 +37,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,10 +55,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +67,7 @@ import com.example.ui.theme.MaterialThemeColors
 import com.example.ui.theme.ProfitGreen
 import com.example.ui.theme.WarningRed
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 @Composable
 fun ChartScreen(
@@ -94,7 +84,7 @@ fun ChartScreen(
   val settings by viewModel.settings.collectAsState()
   val ordersList by viewModel.ordersList.collectAsState()
   val selectedMetric by viewModel.selectedMetric.collectAsState()
-  val monthName = MONTH_NAMES.getOrElse(month - 1) { "October" }
+  val monthName = MONTH_NAMES.getOrElse(month - 1) { "December" }
   val currentThemeColors = MaterialThemeColors
 
   var showMetricDropdown by remember { mutableStateOf(false) }
@@ -104,307 +94,289 @@ fun ChartScreen(
 
   val daysInMonth = viewModel.getDaysInSelectedMonth()
 
-  // Theme-Adaptive Net Profit Hero Card Gradient
-  val heroCardGradient = remember(currentThemeColors.primary, currentThemeColors.isDark) {
+  // Calculate Daily Required to hit Target cleanly
+  val now = Calendar.getInstance()
+  val remainingDays = if (year == now.get(Calendar.YEAR) && month == now.get(Calendar.MONTH) + 1) {
+    (daysInMonth - now.get(Calendar.DAY_OF_MONTH) + 1).coerceAtLeast(1)
+  } else {
+    daysInMonth.coerceAtLeast(1)
+  }
+  val dailyRequired = summary.remainingOrders.toFloat() / remainingDays.toFloat()
+
+  // Hero Net Profit Gradient
+  val heroCardGradient = remember(currentThemeColors.primary, currentThemeColors.variant, currentThemeColors.isDark) {
     if (currentThemeColors.isDark) {
-      Brush.linearGradient(
-        colors = listOf(
-          currentThemeColors.variant,
-          currentThemeColors.primary.copy(alpha = 0.85f),
-          Color(0xFF0F172A).copy(alpha = 0.95f)
-        )
+      Brush.horizontalGradient(
+        colors = listOf(currentThemeColors.variant, currentThemeColors.primary.copy(alpha = 0.85f))
       )
     } else {
-      Brush.linearGradient(
-        colors = listOf(
-          currentThemeColors.variant,
-          currentThemeColors.primary,
-          currentThemeColors.accent
-        )
+      Brush.horizontalGradient(
+        colors = listOf(currentThemeColors.primary, currentThemeColors.accent, currentThemeColors.variant)
       )
     }
   }
 
-  // Dynamic Theme Adaptive Background
-  Box(
+  Column(
     modifier = modifier
       .fillMaxSize()
       .background(currentThemeColors.backgroundDark)
+      .statusBarsPadding()
+      .verticalScroll(rememberScrollState())
+      .padding(horizontal = 16.dp)
+      .padding(bottom = 110.dp)
   ) {
-    // 1. Top-Right Ambient Liquid Glow Aura (Adapts to Active Theme)
-    Box(
-      modifier = Modifier
-        .size(360.dp)
-        .offset(x = 130.dp, y = (-70).dp)
-        .background(
-          Brush.radialGradient(
-            colors = listOf(
-              currentThemeColors.backgroundGlow.copy(alpha = 0.22f),
-              currentThemeColors.variant.copy(alpha = 0.08f),
-              Color.Transparent
-            )
-          )
-        )
-    )
+    Spacer(modifier = Modifier.height(6.dp))
 
-    // 2. Center-Left Ambient Glow Aura (Adapts to Active Theme)
-    Box(
+    // ==========================================
+    // 1. Clean Top Header: ≡  December 2026 Report     [💾]
+    // ==========================================
+    Row(
       modifier = Modifier
-        .size(340.dp)
-        .offset(x = (-120).dp, y = 380.dp)
-        .background(
-          Brush.radialGradient(
-            colors = listOf(
-              currentThemeColors.variant.copy(alpha = 0.16f),
-              currentThemeColors.accent.copy(alpha = 0.06f),
-              Color.Transparent
-            )
-          )
-        )
-    )
-
-    Column(
-      modifier = Modifier
-        .fillMaxSize()
-        .verticalScroll(rememberScrollState())
-        .padding(horizontal = 16.dp)
-        .padding(bottom = 120.dp)
+        .fillMaxWidth()
+        .padding(vertical = 8.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
     ) {
-      Spacer(modifier = Modifier.height(14.dp))
-
-      // ==========================================
-      // Top Header: ☰ October 2026 Report  [🗂️]
-      // ==========================================
       Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.weight(1f)
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          modifier = Modifier.weight(1f)
-        ) {
-          IconButton(
-            onClick = onOpenMenu,
-            modifier = Modifier.testTag("btn_chart_menu")
-          ) {
-            Icon(
-              imageVector = Icons.Default.Menu,
-              contentDescription = "Menu",
-              tint = currentThemeColors.primary,
-              modifier = Modifier.size(28.dp)
-            )
-          }
-
-          Spacer(modifier = Modifier.width(8.dp))
-
-          Column {
-            Text(
-              text = "$monthName $year Report",
-              fontSize = 22.sp,
-              fontWeight = FontWeight.ExtraBold,
-              color = currentThemeColors.textPrimary,
-              letterSpacing = (-0.4).sp
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-              text = "Track your performance and growth",
-              fontSize = 12.sp,
-              color = currentThemeColors.textSecondary
-            )
-          }
-        }
-
-        // Right Action: Select Month / Export Report
-        Box(
+        IconButton(
+          onClick = onOpenMenu,
           modifier = Modifier
-            .size(42.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(currentThemeColors.cardBackground)
-            .border(1.dp, currentThemeColors.cardBorder, RoundedCornerShape(12.dp))
-            .clickable { showMonthPicker = true }
-            .testTag("btn_month_picker"),
-          contentAlignment = Alignment.Center
+            .size(36.dp)
+            .testTag("btn_chart_menu")
         ) {
           Icon(
-            imageVector = Icons.Default.Folder,
-            contentDescription = "Select Month",
-            tint = currentThemeColors.primary,
+            imageVector = Icons.Default.Menu,
+            contentDescription = "Menu",
+            tint = currentThemeColors.textSecondary,
             modifier = Modifier.size(20.dp)
           )
         }
+
+        Spacer(modifier = Modifier.width(4.dp))
+
+        Text(
+          text = "$monthName $year Report",
+          fontSize = 20.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = currentThemeColors.textPrimary,
+          modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { showMonthPicker = true }
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .testTag("btn_month_picker")
+        )
       }
 
-      Spacer(modifier = Modifier.height(12.dp))
-
-      // ==========================================
-      // 1. HERO CARD: NET PROFIT (Wave Gradient + Golden KD Bag)
-      // ==========================================
+      // Circular Save / Export Report Button
       Box(
         modifier = Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(22.dp))
-          .background(heroCardGradient)
-          .border(1.2.dp, currentThemeColors.primary.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
-          .padding(horizontal = 20.dp, vertical = 20.dp)
-          .testTag("card_net_profit")
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(
-                imageVector = Icons.Default.TrendingUp,
-                contentDescription = null,
-                tint = Color(0xFF67E8F9),
-                modifier = Modifier.size(16.dp)
-              )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                text = "NET PROFIT",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color(0xFF67E8F9),
-                letterSpacing = 1.sp
-              )
+          .size(40.dp)
+          .shadow(
+            elevation = if (currentThemeColors.isDark) 2.dp else 3.dp,
+            shape = CircleShape,
+            ambientColor = Color.Black.copy(alpha = 0.08f)
+          )
+          .clip(CircleShape)
+          .background(currentThemeColors.cardBackground)
+          .border(1.dp, if (currentThemeColors.isDark) currentThemeColors.cardBorder else Color(0xFFE2E8F0), CircleShape)
+          .clickable {
+            scope.launch {
+              exportedText = viewModel.exportReport()
+              showExportDialog = true
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-              text = "${settings.currency} ${String.format("%.3f", summary.netProfit)}",
-              fontSize = 30.sp,
-              fontWeight = FontWeight.Black,
-              color = Color.White,
-              letterSpacing = (-0.5).sp
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-              text = "Base + Tips (${String.format("%.2f", summary.totalTips)}) - Gas (${String.format("%.2f", summary.totalGas)})",
-              fontSize = 11.sp,
-              color = Color.White.copy(alpha = 0.85f),
-              fontWeight = FontWeight.Medium
-            )
           }
+          .testTag("btn_export_report"),
+        contentAlignment = Alignment.Center
+      ) {
+        Icon(
+          imageVector = Icons.Default.Save,
+          contentDescription = "Export Report",
+          tint = currentThemeColors.primary,
+          modifier = Modifier.size(19.dp)
+        )
+      }
+    }
 
-          Spacer(modifier = Modifier.width(10.dp))
+    Spacer(modifier = Modifier.height(10.dp))
 
-          // Golden KD Bag Illustration with Stacked Coins and Rising Green Arrow
-          NetProfitIllustration(
-            currency = settings.currency.ifBlank { "KD" }
+    // ==========================================
+    // 2. HERO CARD: NET PROFIT
+    // ==========================================
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .shadow(
+          elevation = if (currentThemeColors.isDark) 6.dp else 8.dp,
+          shape = RoundedCornerShape(20.dp),
+          ambientColor = currentThemeColors.primary.copy(alpha = 0.25f),
+          spotColor = currentThemeColors.primary.copy(alpha = 0.25f)
+        )
+        .clip(RoundedCornerShape(20.dp))
+        .background(heroCardGradient)
+        .padding(horizontal = 20.dp, vertical = 22.dp)
+        .testTag("card_net_profit")
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "NET PROFIT",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White.copy(alpha = 0.9f),
+            letterSpacing = 0.8.sp
+          )
+
+          Spacer(modifier = Modifier.height(4.dp))
+
+          Text(
+            text = "${settings.currency} ${String.format("%.3f", summary.netProfit)}",
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Black,
+            color = Color.White,
+            letterSpacing = (-0.5).sp
           )
         }
+
+        Box(
+          modifier = Modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.14f)),
+          contentAlignment = Alignment.Center
+        ) {
+          Text(text = "💰", fontSize = 26.sp)
+        }
+      }
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // ==========================================
+    // 3. ORDER PERFORMANCE HEADER + CARD
+    // ==========================================
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 2.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text = "📈", fontSize = 13.sp)
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+          text = "ORDER PERFORMANCE",
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Bold,
+          color = currentThemeColors.textSecondary,
+          letterSpacing = 0.5.sp
+        )
       }
 
-      Spacer(modifier = Modifier.height(14.dp))
+      Box {
+        Row(
+          modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { showMetricDropdown = true }
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .testTag("btn_metric_dropdown"),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = selectedMetric,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = currentThemeColors.textSecondary
+          )
+          Icon(
+            imageVector = Icons.Default.ArrowDropDown,
+            contentDescription = "Select Metric",
+            tint = currentThemeColors.textSecondary,
+            modifier = Modifier.size(16.dp)
+          )
+        }
 
-      // ==========================================
-      // 2. CARD: ORDER PERFORMANCE (Themed Bar Chart)
-      // ==========================================
-      Card(
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("card_chart_container"),
-        colors = CardDefaults.cardColors(containerColor = currentThemeColors.cardBackground),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.2.dp, currentThemeColors.cardBorder)
-      ) {
+        DropdownMenu(
+          expanded = showMetricDropdown,
+          onDismissRequest = { showMetricDropdown = false },
+          modifier = Modifier.background(currentThemeColors.cardBackground)
+        ) {
+          listOf("Daily Orders", "Daily Tips", "Daily Gas", "Daily Profit").forEach { metric ->
+            DropdownMenuItem(
+              text = { Text(metric, color = currentThemeColors.textPrimary, fontSize = 13.sp) },
+              onClick = {
+                viewModel.setMetric(metric)
+                showMetricDropdown = false
+              }
+            )
+          }
+        }
+      }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    val dayMap = ordersList.associateBy { it.day }
+    val values = (1..daysInMonth).map { day ->
+      val rec = dayMap[day]
+      when (selectedMetric) {
+        "Daily Tips" -> rec?.tip?.toFloat() ?: 0f
+        "Daily Gas" -> rec?.gas?.toFloat() ?: 0f
+        "Daily Profit" -> ((rec?.orders ?: 0) * settings.normalComm.toFloat() + (rec?.tip?.toFloat() ?: 0f) - (rec?.gas?.toFloat() ?: 0f)).coerceAtLeast(0f)
+        else -> (rec?.orders ?: 0).toFloat()
+      }
+    }
+    val hasAnyChartData = values.any { it > 0f }
+    val total = values.sum()
+    val avg = if (daysInMonth > 0) total / daysInMonth else 0f
+
+    Card(
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("card_chart_container"),
+      colors = CardDefaults.cardColors(containerColor = currentThemeColors.cardBackground),
+      shape = RoundedCornerShape(18.dp),
+      elevation = CardDefaults.cardElevation(defaultElevation = if (currentThemeColors.isDark) 0.dp else 2.dp),
+      border = BorderStroke(1.dp, if (currentThemeColors.isDark) currentThemeColors.cardBorder else Color(0xFFE2E8F0))
+    ) {
+      if (!hasAnyChartData) {
+        // Empty State matching Screenshot 3
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(18.dp)
+            .padding(vertical = 42.dp, horizontal = 20.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.Center
         ) {
-          // Card Header: ORDER PERFORMANCE & Dropdown Filter
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(
-                imageVector = Icons.Default.TrendingUp,
-                contentDescription = null,
-                tint = currentThemeColors.primary,
-                modifier = Modifier.size(18.dp)
-              )
-              Spacer(modifier = Modifier.width(8.dp))
-              Text(
-                text = "ORDER PERFORMANCE",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = currentThemeColors.textPrimary,
-                letterSpacing = 0.5.sp
-              )
-            }
-
-            // Dropdown Filter: Daily Orders ▾
-            Box {
-              Row(
-                modifier = Modifier
-                  .clip(RoundedCornerShape(8.dp))
-                  .background(if (currentThemeColors.isDark) Color(0xFF070E1A) else Color(0xFFF1F5F9))
-                  .border(1.dp, currentThemeColors.cardBorder, RoundedCornerShape(8.dp))
-                  .clickable { showMetricDropdown = true }
-                  .padding(horizontal = 10.dp, vertical = 5.dp)
-                  .testTag("btn_metric_dropdown"),
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Text(
-                  text = selectedMetric,
-                  fontSize = 12.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  color = currentThemeColors.textPrimary
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                  imageVector = Icons.Default.ArrowDropDown,
-                  contentDescription = "Dropdown",
-                  tint = currentThemeColors.textSecondary,
-                  modifier = Modifier.size(16.dp)
-                )
-              }
-
-              DropdownMenu(
-                expanded = showMetricDropdown,
-                onDismissRequest = { showMetricDropdown = false },
-                modifier = Modifier.background(currentThemeColors.cardBackground)
-              ) {
-                listOf("Daily Orders", "Daily Tips", "Daily Gas", "Daily Profit").forEach { metric ->
-                  DropdownMenuItem(
-                    text = { Text(metric, color = currentThemeColors.textPrimary, fontSize = 13.sp) },
-                    onClick = {
-                      viewModel.setMetric(metric)
-                      showMetricDropdown = false
-                    }
-                  )
-                }
-              }
-            }
-          }
-
-          Spacer(modifier = Modifier.height(14.dp))
-
-          // Chart Summary Numbers: Total & Daily Avg
-          val dayMap = ordersList.associateBy { it.day }
-          val values = (1..daysInMonth).map { day ->
-            val rec = dayMap[day]
-            when (selectedMetric) {
-              "Daily Tips" -> rec?.tip?.toFloat() ?: 0f
-              "Daily Gas" -> rec?.gas?.toFloat() ?: 0f
-              "Daily Profit" -> ((rec?.orders ?: 0) * 0.5f + (rec?.tip?.toFloat() ?: 0f) - (rec?.gas?.toFloat() ?: 0f)).coerceAtLeast(0f)
-              else -> (rec?.orders ?: 0).toFloat()
-            }
-          }
-          val total = values.sum()
-          val avg = if (daysInMonth > 0) total / daysInMonth else 0f
-
+          Text(text = "📊", fontSize = 36.sp)
+          Spacer(modifier = Modifier.height(10.dp))
+          Text(
+            text = "No chart data",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = currentThemeColors.textPrimary
+          )
+          Spacer(modifier = Modifier.height(4.dp))
+          Text(
+            text = "There is no data available for this period.",
+            fontSize = 12.sp,
+            color = currentThemeColors.textSecondary,
+            textAlign = TextAlign.Center
+          )
+        }
+      } else {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+        ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -412,253 +384,162 @@ fun ChartScreen(
           ) {
             Text(
               text = "Total: ${if (selectedMetric == "Daily Orders") total.toInt().toString() else "${settings.currency} ${String.format("%.2f", total)}"}",
-              fontSize = 15.sp,
+              fontSize = 14.sp,
               fontWeight = FontWeight.ExtraBold,
               color = currentThemeColors.primary
             )
             Text(
-              text = "Daily Avg: ${if (selectedMetric == "Daily Orders") String.format("%.1f", avg) else "${settings.currency} ${String.format("%.2f", avg)}"}",
-              fontSize = 13.sp,
+              text = "Avg: ${if (selectedMetric == "Daily Orders") String.format("%.1f", avg) else "${settings.currency} ${String.format("%.2f", avg)}"}",
+              fontSize = 12.sp,
               fontWeight = FontWeight.Medium,
               color = currentThemeColors.textSecondary
             )
           }
 
-          Spacer(modifier = Modifier.height(14.dp))
+          Spacer(modifier = Modifier.height(12.dp))
 
-          // Interactive Themed Bar Chart Canvas
           ThemedPerformanceBarChart(
             values = values,
             daysInMonth = daysInMonth,
             primaryColor = currentThemeColors.primary,
-            variantColor = currentThemeColors.variant
+            variantColor = currentThemeColors.variant,
+            gridColor = currentThemeColors.dividerColor,
+            labelColor = currentThemeColors.textMuted
           )
         }
       }
+    }
 
-      Spacer(modifier = Modifier.height(14.dp))
+    Spacer(modifier = Modifier.height(20.dp))
 
-      // ==========================================
-      // 3. TARGET TRACKER SECTION (3 Metric Cards + Glowing Bar)
-      // ==========================================
+    // ==========================================
+    // 4. TARGET TRACKER SECTION
+    // ==========================================
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier.padding(horizontal = 2.dp)
+    ) {
+      Text(text = "🎯", fontSize = 13.sp)
+      Spacer(modifier = Modifier.width(6.dp))
+      Text(
+        text = "TARGET TRACKER",
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = currentThemeColors.textSecondary,
+        letterSpacing = 0.5.sp
+      )
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+      SimpleStatBox(
+        title = "Target",
+        value = "${summary.targetOrders}",
+        valueColor = currentThemeColors.textPrimary,
+        icon = "🎯",
+        modifier = Modifier.weight(1f)
+      )
+      SimpleStatBox(
+        title = "Completed",
+        value = "${summary.completedOrders}",
+        valueColor = ProfitGreen,
+        icon = "✅",
+        modifier = Modifier.weight(1f)
+      )
+      SimpleStatBox(
+        title = "Remaining",
+        value = "${summary.remainingOrders}",
+        valueColor = WarningRed,
+        icon = "⏳",
+        modifier = Modifier.weight(1f)
+      )
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    // Daily Required Pill Banner matching Screenshot 3
+    Card(
+      modifier = Modifier.fillMaxWidth(),
+      shape = RoundedCornerShape(14.dp),
+      colors = CardDefaults.cardColors(
+        containerColor = currentThemeColors.primary.copy(alpha = if (currentThemeColors.isDark) 0.14f else 0.08f)
+      ),
+      border = BorderStroke(1.dp, currentThemeColors.primary.copy(alpha = 0.18f))
+    ) {
       Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-      ) {
-        Box(
-          modifier = Modifier
-            .size(24.dp)
-            .clip(CircleShape)
-            .background(Color(0xFFE11D48).copy(alpha = 0.2f)),
-          contentAlignment = Alignment.Center
-        ) {
-          Text(text = "🎯", fontSize = 13.sp)
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-          text = "TARGET TRACKER",
-          fontSize = 13.sp,
-          fontWeight = FontWeight.ExtraBold,
-          color = currentThemeColors.textPrimary,
-          letterSpacing = 0.5.sp
-        )
-      }
-
-      Spacer(modifier = Modifier.height(8.dp))
-
-      // 3 Summary Cards: Target | Completed | Remaining
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-      ) {
-        // 1. Target Card
-        TargetMetricBox(
-          title = "Target",
-          value = "${summary.targetOrders}",
-          valueColor = currentThemeColors.textPrimary,
-          badgeColor = Color(0xFF2563EB),
-          iconText = "🎯",
-          badgeIconText = "🎯",
-          borderColor = if (currentThemeColors.isDark) Color(0xFF2563EB).copy(alpha = 0.4f) else currentThemeColors.cardBorder,
-          containerColor = if (currentThemeColors.isDark) Color(0xFF0C182E) else Color(0xFFF1F5F9),
-          modifier = Modifier.weight(1f)
-        )
-
-        // 2. Completed Card (Emerald / Theme Tinted)
-        TargetMetricBox(
-          title = "Completed",
-          value = "${summary.completedOrders}",
-          valueColor = currentThemeColors.primary,
-          badgeColor = Color(0xFF059669),
-          iconText = "✓",
-          badgeIconText = "✓",
-          borderColor = currentThemeColors.primary.copy(alpha = 0.5f),
-          containerColor = if (currentThemeColors.isDark) Color(0xFF06221E) else currentThemeColors.primary.copy(alpha = 0.12f),
-          modifier = Modifier.weight(1f)
-        )
-
-        // 3. Remaining Card
-        TargetMetricBox(
-          title = "Remaining",
-          value = "${summary.remainingOrders}",
-          valueColor = currentThemeColors.textPrimary,
-          badgeColor = Color(0xFF7C3AED),
-          iconText = "⌛",
-          badgeIconText = "⌛",
-          borderColor = if (currentThemeColors.isDark) Color(0xFF7C3AED).copy(alpha = 0.4f) else currentThemeColors.cardBorder,
-          containerColor = if (currentThemeColors.isDark) Color(0xFF1C102E) else Color(0xFFFAF5FF),
-          modifier = Modifier.weight(1f)
-        )
-      }
-
-      Spacer(modifier = Modifier.height(14.dp))
-
-      // Target Progress Info & Glowing Progress Bar
-      Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Text(
-          text = "${(summary.targetProgress * 100).toInt()}% completed",
-          fontSize = 12.sp,
-          fontWeight = FontWeight.Bold,
-          color = currentThemeColors.primary
-        )
-        Text(
-          text = "${summary.completedOrders} / ${summary.targetOrders} orders",
-          fontSize = 12.sp,
-          color = currentThemeColors.textSecondary,
-          fontWeight = FontWeight.Medium
-        )
-      }
-
-      Spacer(modifier = Modifier.height(6.dp))
-
-      // Glowing Horizontal Progress Bar
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(10.dp)
-          .clip(RoundedCornerShape(5.dp))
-          .background(if (currentThemeColors.isDark) Color(0xFF131C31) else Color(0xFFE2E8F0))
-      ) {
-        val progressFraction = summary.targetProgress.coerceIn(0f, 1f)
-        if (progressFraction > 0f) {
-          Box(
-            modifier = Modifier
-              .fillMaxWidth(fraction = progressFraction)
-              .height(10.dp)
-              .clip(RoundedCornerShape(5.dp))
-              .background(
-                Brush.horizontalGradient(
-                  listOf(currentThemeColors.primary, currentThemeColors.variant)
-                )
-              )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(text = "🎯", fontSize = 16.sp)
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Daily Required to hit Target",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = currentThemeColors.textPrimary
           )
         }
+
+        Text(
+          text = String.format("%.1f", dailyRequired),
+          fontSize = 18.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = currentThemeColors.primary
+        )
       }
-
-      Spacer(modifier = Modifier.height(14.dp))
-
-      // ==========================================
-      // 4. CARD: DAILY GOAL STATUS
-      // ==========================================
-      Card(
-        modifier = Modifier
-          .fillMaxWidth()
-          .clickable {
-            scope.launch {
-              exportedText = viewModel.exportReport()
-              showExportDialog = true
-            }
-          },
-        colors = CardDefaults.cardColors(
-          containerColor = currentThemeColors.cardBackground
-        ),
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, currentThemeColors.cardBorder)
-      ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-          ) {
-            Box(
-              modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color(0xFFE11D48).copy(alpha = 0.2f)),
-              contentAlignment = Alignment.Center
-            ) {
-              Text(text = "🎯", fontSize = 18.sp)
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column {
-              Text(
-                text = "Daily Goal: ${settings.currency} ${String.format("%.1f", settings.dailyEarningsGoal)}",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = currentThemeColors.textPrimary
-              )
-              Spacer(modifier = Modifier.height(2.dp))
-              Text(
-                text = "${summary.daysHittingGoal} of $daysInMonth days achieved daily target (${if (daysInMonth > 0) (summary.daysHittingGoal * 100 / daysInMonth) else 0}%)",
-                fontSize = 11.sp,
-                color = currentThemeColors.textSecondary
-              )
-            }
-          }
-
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            // Green Pill Badge
-            Surface(
-              shape = RoundedCornerShape(10.dp),
-              color = Color(0xFF064E3B).copy(alpha = 0.7f),
-              border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.8f))
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-              ) {
-                Box(
-                  modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF10B981))
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                  text = "${summary.daysHittingGoal} Days Met",
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = Color(0xFF34D399)
-                )
-              }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Text(
-              text = "›",
-              fontSize = 18.sp,
-              fontWeight = FontWeight.ExtraBold,
-              color = currentThemeColors.textSecondary
-            )
-          }
-        }
-      }
-
-      Spacer(modifier = Modifier.height(24.dp))
     }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // ==========================================
+    // 5. FINANCIAL STATS SECTION
+    // ==========================================
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier.padding(horizontal = 2.dp)
+    ) {
+      Text(text = "💼", fontSize = 13.sp)
+      Spacer(modifier = Modifier.width(6.dp))
+      Text(
+        text = "FINANCIAL STATS",
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = currentThemeColors.textSecondary,
+        letterSpacing = 0.5.sp
+      )
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+      SimpleFinancialCard(
+        icon = "💵",
+        label = "Tips",
+        value = "${settings.currency} ${String.format("%.3f", summary.totalTips)}",
+        valueColor = ProfitGreen,
+        modifier = Modifier.weight(1f)
+      )
+      SimpleFinancialCard(
+        icon = "⛽",
+        label = "Gas Expense",
+        value = "-${settings.currency} ${String.format("%.3f", summary.totalGas)}",
+        valueColor = WarningRed,
+        modifier = Modifier.weight(1f)
+      )
+    }
+
+    Spacer(modifier = Modifier.height(16.dp))
   }
 
   // Month Picker Dialog
@@ -682,7 +563,7 @@ fun ChartScreen(
                   modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSelected) currentThemeColors.primary else (if (currentThemeColors.isDark) Color(0xFF070E1A) else Color(0xFFF1F5F9)))
+                    .background(if (isSelected) currentThemeColors.primary else (if (currentThemeColors.isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9)))
                     .border(1.dp, if (isSelected) currentThemeColors.primary else currentThemeColors.cardBorder, RoundedCornerShape(10.dp))
                     .clickable {
                       viewModel.setYearAndMonth(year, targetM)
@@ -695,7 +576,7 @@ fun ChartScreen(
                     text = mName.take(3),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isSelected) Color.Black else currentThemeColors.textPrimary
+                    color = if (isSelected) Color.White else currentThemeColors.textPrimary
                   )
                 }
               }
@@ -733,7 +614,7 @@ fun ChartScreen(
             context.startActivity(Intent.createChooser(sendIntent, "Share Monthly Report"))
             showExportDialog = false
           },
-          colors = ButtonDefaults.buttonColors(containerColor = currentThemeColors.primary, contentColor = Color.Black)
+          colors = ButtonDefaults.buttonColors(containerColor = currentThemeColors.primary, contentColor = Color.White)
         ) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -752,136 +633,107 @@ fun ChartScreen(
   }
 }
 
-/**
- * Net Profit Golden KD Money Bag Illustration.
- */
 @Composable
-private fun NetProfitIllustration(
-  currency: String = "KD",
+private fun SimpleStatBox(
+  title: String,
+  value: String,
+  valueColor: Color,
+  icon: String,
   modifier: Modifier = Modifier
 ) {
-  Box(
-    modifier = modifier
-      .size(76.dp)
-      .clip(CircleShape)
-      .background(Color(0xFF0284C7).copy(alpha = 0.25f))
-      .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape),
-    contentAlignment = Alignment.Center
+  val currentThemeColors = MaterialThemeColors
+  Card(
+    modifier = modifier,
+    shape = RoundedCornerShape(14.dp),
+    colors = CardDefaults.cardColors(containerColor = currentThemeColors.cardBackground),
+    elevation = CardDefaults.cardElevation(defaultElevation = if (currentThemeColors.isDark) 0.dp else 1.5.dp),
+    border = BorderStroke(1.dp, if (currentThemeColors.isDark) currentThemeColors.cardBorder else Color(0xFFE2E8F0))
   ) {
-    Canvas(modifier = Modifier.size(56.dp)) {
-      val bagColor = Color(0xFFFFB300)
-      val bagDark = Color(0xFFD97706)
-      val coinColor = Color(0xFFFFD54F)
-      val arrowGreen = Color(0xFF00E676)
-
-      // 1. Draw Money Bag Body
-      val bagPath = Path().apply {
-        moveTo(size.width * 0.44f, size.height * 0.28f)
-        cubicTo(
-          size.width * 0.16f, size.height * 0.36f,
-          size.width * 0.08f, size.height * 0.85f,
-          size.width * 0.44f, size.height * 0.85f
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 12.dp, vertical = 12.dp)
+    ) {
+      Text(
+        text = title,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        color = currentThemeColors.textMuted
+      )
+      Spacer(modifier = Modifier.height(6.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = value,
+          fontSize = 18.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = valueColor
         )
-        cubicTo(
-          size.width * 0.72f, size.height * 0.85f,
-          size.width * 0.72f, size.height * 0.36f,
-          size.width * 0.44f, size.height * 0.28f
-        )
-        close()
+        Text(text = icon, fontSize = 15.sp)
       }
-      drawPath(
-        path = bagPath,
-        brush = Brush.verticalGradient(
-          listOf(coinColor, bagColor, bagDark),
-          startY = size.height * 0.28f,
-          endY = size.height * 0.85f
-        )
-      )
-
-      // 2. Draw Neck tie / string
-      drawOval(
-        color = Color(0xFF92400E),
-        topLeft = Offset(size.width * 0.34f, size.height * 0.25f),
-        size = Size(size.width * 0.20f, size.height * 0.08f)
-      )
-
-      // 3. Draw Top ruffle
-      drawOval(
-        color = coinColor,
-        topLeft = Offset(size.width * 0.30f, size.height * 0.17f),
-        size = Size(size.width * 0.28f, size.height * 0.12f)
-      )
-
-      // 4. Draw Stacked Gold Coins on lower right
-      drawOval(
-        color = coinColor,
-        topLeft = Offset(size.width * 0.58f, size.height * 0.72f),
-        size = Size(size.width * 0.32f, size.height * 0.14f)
-      )
-      drawOval(
-        color = bagDark,
-        topLeft = Offset(size.width * 0.58f, size.height * 0.72f),
-        size = Size(size.width * 0.32f, size.height * 0.14f),
-        style = Stroke(1.5f)
-      )
-
-      drawOval(
-        color = coinColor,
-        topLeft = Offset(size.width * 0.58f, size.height * 0.62f),
-        size = Size(size.width * 0.32f, size.height * 0.14f)
-      )
-      drawOval(
-        color = bagDark,
-        topLeft = Offset(size.width * 0.58f, size.height * 0.62f),
-        size = Size(size.width * 0.32f, size.height * 0.14f),
-        style = Stroke(1.5f)
-      )
-
-      // 5. Draw Rising Neon Green Arrow
-      val arrowPath = Path().apply {
-        moveTo(size.width * 0.62f, size.height * 0.44f)
-        lineTo(size.width * 0.88f, size.height * 0.16f)
-        lineTo(size.width * 0.70f, size.height * 0.16f)
-        moveTo(size.width * 0.88f, size.height * 0.16f)
-        lineTo(size.width * 0.88f, size.height * 0.34f)
-      }
-      drawPath(
-        path = arrowPath,
-        color = arrowGreen,
-        style = Stroke(
-          width = 3.5.dp.toPx(),
-          cap = StrokeCap.Round,
-          join = StrokeJoin.Round
-        )
-      )
     }
-
-    // Centered "KD" text on the golden bag
-    Text(
-      text = if (currency.contains("K.D") || currency.contains("KD")) "KD" else currency.take(2).uppercase(),
-      fontSize = 11.sp,
-      fontWeight = FontWeight.Black,
-      color = Color(0xFF78350F),
-      modifier = Modifier.offset(x = (-5).dp, y = 5.dp)
-    )
   }
 }
 
-/**
- * Clean Themed Bar Chart Canvas with Gridlines & X-Axis labels.
- */
+@Composable
+private fun SimpleFinancialCard(
+  icon: String,
+  label: String,
+  value: String,
+  valueColor: Color,
+  modifier: Modifier = Modifier
+) {
+  val currentThemeColors = MaterialThemeColors
+  Card(
+    modifier = modifier,
+    shape = RoundedCornerShape(14.dp),
+    colors = CardDefaults.cardColors(containerColor = currentThemeColors.cardBackground),
+    elevation = CardDefaults.cardElevation(defaultElevation = if (currentThemeColors.isDark) 0.dp else 1.5.dp),
+    border = BorderStroke(1.dp, if (currentThemeColors.isDark) currentThemeColors.cardBorder else Color(0xFFE2E8F0))
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp, vertical = 14.dp),
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Text(text = icon, fontSize = 20.sp)
+      Spacer(modifier = Modifier.width(10.dp))
+      Column {
+        Text(
+          text = label,
+          fontSize = 11.sp,
+          fontWeight = FontWeight.Medium,
+          color = currentThemeColors.textMuted
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+          text = value,
+          fontSize = 15.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = valueColor
+        )
+      }
+    }
+  }
+}
+
 @Composable
 private fun ThemedPerformanceBarChart(
   values: List<Float>,
   daysInMonth: Int,
   primaryColor: Color,
-  variantColor: Color
+  variantColor: Color,
+  gridColor: Color,
+  labelColor: Color
 ) {
   val maxValue = values.maxOrNull()?.coerceAtLeast(10f) ?: 10f
   val scrollState = rememberScrollState()
 
   Column(modifier = Modifier.fillMaxWidth()) {
-    // Horizontal scrollable chart container
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -890,37 +742,33 @@ private fun ThemedPerformanceBarChart(
     ) {
       Canvas(
         modifier = Modifier
-          .width((daysInMonth * 20).dp.coerceAtLeast(320.dp))
-          .height(170.dp)
+          .width((daysInMonth * 20).dp.coerceAtLeast(300.dp))
+          .height(160.dp)
       ) {
-        val chartHeight = size.height - 24.dp.toPx()
+        val chartHeight = size.height - 16.dp.toPx()
         val barWidth = 9.dp.toPx()
         val spacing = (size.width - (daysInMonth * barWidth)) / (daysInMonth + 1)
 
-        // Draw 3 horizontal gridlines
-        val gridColor = Color(0xFF1E293B).copy(alpha = 0.7f)
         listOf(0.25f, 0.5f, 0.75f).forEach { fraction ->
           val y = chartHeight * fraction
           drawLine(
-            color = gridColor,
+            color = gridColor.copy(alpha = 0.6f),
             start = Offset(0f, y),
             end = Offset(size.width, y),
             strokeWidth = 1.dp.toPx()
           )
         }
 
-        // Draw baseline
         drawLine(
-          color = Color(0xFF334155),
+          color = gridColor,
           start = Offset(0f, chartHeight),
           end = Offset(size.width, chartHeight),
           strokeWidth = 1.5.dp.toPx()
         )
 
-        // Draw bars
         values.forEachIndexed { i, v ->
           val x = spacing + i * (barWidth + spacing)
-          val barHeight = (v / maxValue) * (chartHeight - 12.dp.toPx())
+          val barHeight = (v / maxValue) * (chartHeight - 10.dp.toPx())
           val topY = chartHeight - barHeight
 
           if (v > 0) {
@@ -935,9 +783,8 @@ private fun ThemedPerformanceBarChart(
               cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
             )
           } else {
-            // Subtle baseline dot for days with 0 records
             drawCircle(
-              color = Color(0xFF334155),
+              color = gridColor,
               radius = 2.dp.toPx(),
               center = Offset(x + barWidth / 2, chartHeight - 2.dp.toPx())
             )
@@ -946,7 +793,6 @@ private fun ThemedPerformanceBarChart(
       }
     }
 
-    // X-Axis Day Numbers: 1, 5, 10, 15, 20, 25, 31
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -958,91 +804,8 @@ private fun ThemedPerformanceBarChart(
           text = "$d",
           fontSize = 10.sp,
           fontWeight = FontWeight.SemiBold,
-          color = Color(0xFF64748B)
+          color = labelColor
         )
-      }
-    }
-
-    Spacer(modifier = Modifier.height(2.dp))
-
-    Text(
-      text = "Days 1 to $daysInMonth (Swipe to see all days)",
-      fontSize = 11.sp,
-      color = Color(0xFF94A3B8),
-      textAlign = TextAlign.Center,
-      modifier = Modifier.fillMaxWidth()
-    )
-  }
-}
-
-/**
- * Metric Card for Target Tracker matching screenshot.
- */
-@Composable
-private fun TargetMetricBox(
-  title: String,
-  value: String,
-  valueColor: Color,
-  badgeColor: Color,
-  iconText: String,
-  badgeIconText: String,
-  borderColor: Color,
-  containerColor: Color,
-  modifier: Modifier = Modifier
-) {
-  Box(
-    modifier = modifier
-      .clip(RoundedCornerShape(16.dp))
-      .background(containerColor)
-      .border(1.2.dp, borderColor, RoundedCornerShape(16.dp))
-      .padding(horizontal = 12.dp, vertical = 12.dp)
-  ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start
-      ) {
-        Box(
-          modifier = Modifier
-            .size(20.dp)
-            .clip(CircleShape)
-            .background(badgeColor.copy(alpha = 0.25f)),
-          contentAlignment = Alignment.Center
-        ) {
-          Text(text = iconText, fontSize = 11.sp)
-        }
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-          text = title,
-          fontSize = 11.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = Color(0xFF94A3B8)
-        )
-      }
-
-      Spacer(modifier = Modifier.height(8.dp))
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Text(
-          text = value,
-          fontSize = 20.sp,
-          fontWeight = FontWeight.ExtraBold,
-          color = valueColor
-        )
-
-        Box(
-          modifier = Modifier
-            .size(22.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(badgeColor.copy(alpha = 0.2f)),
-          contentAlignment = Alignment.Center
-        ) {
-          Text(text = badgeIconText, fontSize = 11.sp)
-        }
       }
     }
   }

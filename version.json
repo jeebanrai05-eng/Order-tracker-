@@ -1,12 +1,12 @@
 {
-  "versionCode": 9,
-  "versionName": "2.0.8",
+  "versionCode": 10,
+  "versionName": "2.1.0",
   "packageName": "com.ordercom",
-  "downloadUrl": "https://github.com/jeebanrai05-eng/Order-tracker-/releases/download/v1.0.4/app-release.apk",
-  "fileSize": 20648767,
-  "sha256": "434dc1131b30fb3955c88c2f1159e751ed6aad056fc1c5356b4b50bb749add01",
+  "downloadUrl": "https://github.com/jeebanrai05-eng/Order-tracker-/releases/download/v2.1.0/app-release.apk",
+  "fileSize": 20603471,
+  "sha256": "58fece6f5f88633ac6fc4f1f520f41407a30b6f0291396ec0c2efae50f615988",
   "certSha256": "2523424FDCA4A6EFAF07756779949EF531C579219488036E19426ADB5DFA9B95",
-  "releaseNotes": "Release v1.0.4: Google Sign-In setup instructions, SHA-1 registration guidance, and self-update.",
-  "releaseDate": "2026-10-29",
+  "releaseNotes": "Release v2.1.0: Ultra-clean minimal UI redesign for Orders, Chart Report, and Settings tabs with clean floating bottom bar, highlighted today card, simplified salary & cloud sync inputs, and adaptive light/dark themes.",
+  "releaseDate": "2026-12-09",
   "isMandatory": false
 }

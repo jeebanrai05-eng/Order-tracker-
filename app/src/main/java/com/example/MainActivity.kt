@@ -39,7 +39,6 @@ import com.example.ui.components.AuthDialog
 import com.example.ui.components.FloatingBottomBar
 import com.example.ui.components.ModernLoadingOverlay
 import com.example.ui.components.ThemeLauncherDialog
-import com.example.ui.components.UniversalAppTopBar
 import com.example.ui.components.UpdateDialog
 import com.example.ui.screens.ChartScreen
 import com.example.ui.screens.OrdersScreen
@@ -143,19 +142,6 @@ fun OrderTrackerApp(
     modifier = modifier.fillMaxSize(),
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     snackbarHost = { SnackbarHost(snackbarHostState) },
-    topBar = {
-      UniversalAppTopBar(
-        viewModel = viewModel,
-        onOpenAuthDialog = { showAuthDialog = true },
-        onQuickLogToday = {
-          // Switch to orders tab and trigger today's edit dialog
-          val now = Calendar.getInstance()
-          viewModel.setYearAndMonth(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1)
-          viewModel.setTab(NavigationTab.ORDERS)
-          viewModel.setEditingDay(now.get(Calendar.DAY_OF_MONTH))
-        }
-      )
-    },
     bottomBar = {
       FloatingBottomBar(
         currentTab = currentTab,

@@ -30,6 +30,11 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import android.widget.Toast
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -306,6 +311,78 @@ fun AuthDialog(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                   )
+                }
+              }
+
+              Spacer(modifier = Modifier.height(14.dp))
+
+              // 1-Tap Firebase Rules Helper Card
+              val clipboardManager = LocalClipboardManager.current
+              val rulesContent = """
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /app_updates/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}
+              """.trimIndent()
+
+              Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(
+                  containerColor = themeColors.primary.copy(alpha = 0.08f)
+                ),
+                border = BorderStroke(1.dp, themeColors.primary.copy(alpha = 0.35f))
+              ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                      imageVector = Icons.Default.Security,
+                      contentDescription = null,
+                      tint = themeColors.primary,
+                      modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                      text = "Sync Permission Setup",
+                      fontSize = 13.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = themeColors.textPrimary
+                    )
+                  }
+                  Spacer(modifier = Modifier.height(4.dp))
+                  Text(
+                    text = "If sync shows 'PERMISSION_DENIED', your Firebase Console (order-tracking-ec763) has default locked rules. Copy and publish these rules in Firebase Console -> Firestore -> Rules tab:",
+                    fontSize = 11.5.sp,
+                    color = themeColors.textSecondary,
+                    lineHeight = 16.sp
+                  )
+                  Spacer(modifier = Modifier.height(10.dp))
+                  Button(
+                    onClick = {
+                      clipboardManager.setText(AnnotatedString(rulesContent))
+                      Toast.makeText(context, "Firestore rules copied! Paste in Firebase Console -> Rules & click Publish", Toast.LENGTH_LONG).show()
+                    },
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .height(38.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                      containerColor = themeColors.primary,
+                      contentColor = Color.Black
+                    )
+                  ) {
+                    Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Copy Firestore Security Rules", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                  }
                 }
               }
             }

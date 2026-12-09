@@ -1,0 +1,17 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Allow logged-in users full access to their own data, orders, and configurations
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Public collection for app update checks
+    match /app_updates/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}

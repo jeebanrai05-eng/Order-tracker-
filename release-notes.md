@@ -1,16 +1,16 @@
-## Order Tracker 2.0.8 (Build 9)
+## Order Tracker 2.1.0 (Build 10)
 
 ### Release Information
-* **Version Name:** 2.0.8
-* **Version Code:** 9
+* **Version Name:** 2.1.0
+* **Version Code:** 10
 * **Package Name:** com.ordercom
-* **Release Date:** 2026-10-29
-* **File Size:** 19.70 MB (20652215 bytes)
+* **Release Date:** 2026-12-09
+* **File Size:** 19.65 MB (20603471 bytes)
 
 ### Security Verification
 * **APK SHA-256 Checksum:**
   ```
-  21e795704db9d03b6eb5fd61c898d425e12ad1f6729faa0d85f0bd54fe13abe1
+  58fece6f5f88633ac6fc4f1f520f41407a30b6f0291396ec0c2efae50f615988
   ```
 * **Signing Certificate SHA-256 Fingerprint:**
   ```
@@ -18,7 +18,7 @@
   ```
 
 ### Changelog:
-Release v2.0.8: Responsive Top Bar layout fix for Realme 60x and compact devices, single-line non-wrapping titles, compact circular user avatar, empty order placeholder fix, and KSP headless build stabilization.
+Release v2.1.0: Ultra-clean minimal UI redesign for Orders, Chart Report, and Settings tabs with clean floating bottom bar, highlighted today card, simplified salary & cloud sync inputs, and adaptive light/dark themes.
 
 ---
 *Verified and generated with automated cryptographic self-update manifest.*

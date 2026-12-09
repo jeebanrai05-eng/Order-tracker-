@@ -77,6 +77,7 @@ class OrderRepository(
           .collection("orders")
           .document(order.id)
           .set(map, SetOptions.merge())
+          .await()
       }
 
       // 2. Fetch remote data and merge into local Room
@@ -119,7 +120,13 @@ class OrderRepository(
 
       Result.success(localOrders.size + remoteOrders.size)
     } catch (e: Exception) {
-      Result.failure(e)
+      val raw = e.message ?: e.localizedMessage ?: ""
+      val friendlyMessage = if (raw.contains("PERMISSION_DENIED", ignoreCase = true) || raw.contains("insufficient permissions", ignoreCase = true)) {
+        "Firestore Permission Denied: Firebase Console rules are locked. Please publish the security rules in Firebase Console for project 'order-tracking-ec763'."
+      } else {
+        raw.ifBlank { "Cloud sync failed" }
+      }
+      Result.failure(Exception(friendlyMessage, e))
     }
   }
 
