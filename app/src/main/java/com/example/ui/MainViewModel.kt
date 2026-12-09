@@ -60,12 +60,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   private val _currentTab = MutableStateFlow(NavigationTab.ORDERS)
   val currentTab: StateFlow<NavigationTab> = _currentTab.asStateFlow()
 
-  // Default to October 2026 as shown in screenshot, or calendar
-  private val _selectedYear = MutableStateFlow(2026)
+  private val initialCal = Calendar.getInstance()
+
+  private val _todayYear = MutableStateFlow(initialCal.get(Calendar.YEAR))
+  val todayYear: StateFlow<Int> = _todayYear.asStateFlow()
+
+  private val _todayMonth = MutableStateFlow(initialCal.get(Calendar.MONTH) + 1)
+  val todayMonth: StateFlow<Int> = _todayMonth.asStateFlow()
+
+  private val _todayDay = MutableStateFlow(initialCal.get(Calendar.DAY_OF_MONTH))
+  val todayDay: StateFlow<Int> = _todayDay.asStateFlow()
+
+  // Automatically detected present Year and Month
+  private val _selectedYear = MutableStateFlow(initialCal.get(Calendar.YEAR))
   val selectedYear: StateFlow<Int> = _selectedYear.asStateFlow()
 
-  private val _selectedMonth = MutableStateFlow(10) // October
+  private val _selectedMonth = MutableStateFlow(initialCal.get(Calendar.MONTH) + 1)
   val selectedMonth: StateFlow<Int> = _selectedMonth.asStateFlow()
+
+  fun refreshCurrentDateIfChanged(snapToTodayIfDateChanged: Boolean = true) {
+    val now = Calendar.getInstance()
+    val newY = now.get(Calendar.YEAR)
+    val newM = now.get(Calendar.MONTH) + 1
+    val newD = now.get(Calendar.DAY_OF_MONTH)
+    val dateChanged = newY != _todayYear.value || newM != _todayMonth.value || newD != _todayDay.value
+    _todayYear.value = newY
+    _todayMonth.value = newM
+    _todayDay.value = newD
+    if (dateChanged && snapToTodayIfDateChanged) {
+      _selectedYear.value = newY
+      _selectedMonth.value = newM
+    }
+  }
 
   private val _selectedMetric = MutableStateFlow("Daily Orders")
   val selectedMetric: StateFlow<String> = _selectedMetric.asStateFlow()

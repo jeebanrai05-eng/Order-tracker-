@@ -1,16 +1,16 @@
-## Order Tracker 2.1.0 (Build 10)
+## Order Tracker 2.1.1 (Build 11)
 
 ### Release Information
-* **Version Name:** 2.1.0
-* **Version Code:** 10
+* **Version Name:** 2.1.1
+* **Version Code:** 11
 * **Package Name:** com.ordercom
 * **Release Date:** 2026-12-09
-* **File Size:** 19.65 MB (20603471 bytes)
+* **File Size:** 19.66 MB (20619855 bytes)
 
 ### Security Verification
 * **APK SHA-256 Checksum:**
   ```
-  58fece6f5f88633ac6fc4f1f520f41407a30b6f0291396ec0c2efae50f615988
+  c05ba0f95d080335c7a9539f049b5edaa50e05822e0d5528bcd4bc7424e38ad5
   ```
 * **Signing Certificate SHA-256 Fingerprint:**
   ```
@@ -18,7 +18,7 @@
   ```
 
 ### Changelog:
-Release v2.1.0: Ultra-clean minimal UI redesign for Orders, Chart Report, and Settings tabs with clean floating bottom bar, highlighted today card, simplified salary & cloud sync inputs, and adaptive light/dark themes.
+Release v2.1.1: Automatic live Date/Day/Month detection, smooth auto-scroll to Today, cyber blink/flicker highlight animation, and running neon corner border light effect.
 
 ---
 *Verified and generated with automated cryptographic self-update manifest.*

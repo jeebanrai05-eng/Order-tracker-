@@ -1,12 +1,12 @@
 {
-  "versionCode": 10,
-  "versionName": "2.1.0",
+  "versionCode": 11,
+  "versionName": "2.1.1",
   "packageName": "com.ordercom",
-  "downloadUrl": "https://github.com/jeebanrai05-eng/Order-tracker-/releases/download/v2.1.0/app-release.apk",
-  "fileSize": 20603471,
-  "sha256": "58fece6f5f88633ac6fc4f1f520f41407a30b6f0291396ec0c2efae50f615988",
+  "downloadUrl": "https://github.com/jeebanrai05-eng/Order-tracker-/releases/download/v2.1.1/app-release.apk",
+  "fileSize": 20619855,
+  "sha256": "c05ba0f95d080335c7a9539f049b5edaa50e05822e0d5528bcd4bc7424e38ad5",
   "certSha256": "2523424FDCA4A6EFAF07756779949EF531C579219488036E19426ADB5DFA9B95",
-  "releaseNotes": "Release v2.1.0: Ultra-clean minimal UI redesign for Orders, Chart Report, and Settings tabs with clean floating bottom bar, highlighted today card, simplified salary & cloud sync inputs, and adaptive light/dark themes.",
+  "releaseNotes": "Release v2.1.1: Automatic live Date/Day/Month detection, smooth auto-scroll to Today, cyber blink/flicker highlight animation, and running neon corner border light effect.",
   "releaseDate": "2026-12-09",
   "isMandatory": false
 }

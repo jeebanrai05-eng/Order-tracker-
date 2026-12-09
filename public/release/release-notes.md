@@ -1,16 +1,16 @@
-## Order Tracker 2.0.7 (Build 8)
+## Order Tracker 2.1.1 (Build 11)
 
 ### Release Information
-* **Version Name:** 2.0.7
-* **Version Code:** 8
+* **Version Name:** 2.1.1
+* **Version Code:** 11
 * **Package Name:** com.ordercom
-* **Release Date:** 2026-10-29
-* **File Size:** 19.70 MB (20652215 bytes)
+* **Release Date:** 2026-12-09
+* **File Size:** 19.66 MB (20619855 bytes)
 
 ### Security Verification
 * **APK SHA-256 Checksum:**
   ```
-  65d1d5df83dc4110e1a24a4fa564e1874b263b887c45c0ceb8ead59183b59136
+  c05ba0f95d080335c7a9539f049b5edaa50e05822e0d5528bcd4bc7424e38ad5
   ```
 * **Signing Certificate SHA-256 Fingerprint:**
   ```
@@ -18,7 +18,7 @@
   ```
 
 ### Changelog:
-Release v2.0.7: Fix order fill boxes screen coverage, high-contrast Log In and 1-tap Red Log Out buttons, front-and-center Notification Time Management with 1-tap quick presets (8PM, 9PM, 10PM, 11PM, 12AM), and full white mode readability.
+Release v2.1.1: Automatic live Date/Day/Month detection, smooth auto-scroll to Today, cyber blink/flicker highlight animation, and running neon corner border light effect.
 
 ---
 *Verified and generated with automated cryptographic self-update manifest.*
