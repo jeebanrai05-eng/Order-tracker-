@@ -38,6 +38,7 @@ import com.example.ui.NavigationTab
 import com.example.ui.components.AuthDialog
 import com.example.ui.components.FloatingBottomBar
 import com.example.ui.components.ModernLoadingOverlay
+import com.example.ui.components.MonthTransitionIntroOverlay
 import com.example.ui.components.ThemeLauncherDialog
 import com.example.ui.components.UpdateDialog
 import com.example.ui.screens.ChartScreen
@@ -222,6 +223,15 @@ fun OrderTrackerApp(
       onStartDownload = { manifest -> viewModel.startDownloadUpdate(manifest) },
       onInstall = { uri -> viewModel.installDownloadedApk(uri) },
       onDismiss = { viewModel.dismissUpdateCenter() }
+    )
+  }
+
+  // Full-Screen Month-Ending Performance Summary & Next-Month Welcome Intro
+  val monthEndingIntroData by viewModel.monthEndingIntroData.collectAsState()
+  monthEndingIntroData?.let { introData ->
+    MonthTransitionIntroOverlay(
+      data = introData,
+      onComplete = { switchNext -> viewModel.dismissMonthEndingIntro(switchToNextMonth = switchNext) }
     )
   }
 

@@ -113,6 +113,12 @@ class PreferencesManager(context: Context) {
     _settingsFlow.value = settings
   }
 
+  fun getLastSeenYearMonth(): String? = prefs.getString(KEY_LAST_SEEN_YEAR_MONTH, null)
+
+  fun setLastSeenYearMonth(yearMonth: String) {
+    prefs.edit().putString(KEY_LAST_SEEN_YEAR_MONTH, yearMonth).apply()
+  }
+
   companion object {
     private const val KEY_CURRENCY = "key_currency"
     private const val KEY_BASE_SALARY = "key_base_salary"
@@ -127,5 +133,6 @@ class PreferencesManager(context: Context) {
     private const val KEY_DUTY_END_REMINDER_ENABLED = "key_duty_end_reminder_enabled"
     private const val KEY_DUTY_END_HOUR = "key_duty_end_hour"
     private const val KEY_DUTY_END_MINUTE = "key_duty_end_minute"
+    private const val KEY_LAST_SEEN_YEAR_MONTH = "key_last_seen_year_month"
   }
 }

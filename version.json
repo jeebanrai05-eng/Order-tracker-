@@ -1,12 +1,12 @@
 {
-  "versionCode": 11,
-  "versionName": "2.1.1",
+  "versionCode": 12,
+  "versionName": "2.1.2",
   "packageName": "com.ordercom",
-  "downloadUrl": "https://github.com/jeebanrai05-eng/Order-tracker-/releases/download/v1.0.4/app-release.apk",
-  "fileSize": 20616407,
-  "sha256": "4ecbcf55a3a352422f8ed2c8d495dd883c68f922fbb6f80b726b015e08693424",
+  "downloadUrl": "https://github.com/jeebanrai05-eng/Order-tracker-/releases/download/v2.1.2/app-release.apk",
+  "fileSize": 20685391,
+  "sha256": "e7f119a3018043d5fa620f5ef4dfd6cd0b9c7c641226220f189fb7cbeffb05fd",
   "certSha256": "2523424FDCA4A6EFAF07756779949EF531C579219488036E19426ADB5DFA9B95",
-  "releaseNotes": "Release v1.0.4: Google Sign-In setup instructions, SHA-1 registration guidance, and self-update.",
+  "releaseNotes": "Release v2.1.2: Full-screen Month-Ending Performance & Welcome Next Month intro animation, live day-by-day & month-over-month order comparison, silky slow-gliding border light, smooth month switching, and sync/auth/dialog error fixes.",
   "releaseDate": "2026-12-09",
   "isMandatory": false
 }

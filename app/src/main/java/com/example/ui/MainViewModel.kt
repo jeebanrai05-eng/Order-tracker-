@@ -27,6 +27,8 @@ import com.example.data.update.UpdateManager
 import com.example.data.update.UpdateManifest
 import com.example.data.CurrencyRegistry
 import com.example.data.CountryCurrency
+import com.example.ui.components.MONTH_NAMES
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import java.util.Calendar
 
 enum class NavigationTab {
@@ -40,14 +42,61 @@ data class MonthlySummary(
   val totalTips: Double = 0.0,
   val totalGas: Double = 0.0,
   val netProfit: Double = 0.0,
+  val commissionEarned: Double = 0.0,
   val targetOrders: Int = 400,
   val completedOrders: Int = 0,
   val remainingOrders: Int = 400,
   val targetProgress: Float = 0f,
   val daysHittingGoal: Int = 0,
-  val totalDaysWithData: Int = 0
+  val totalDaysWithData: Int = 0,
+  val bestDay: Int = 0,
+  val bestDayOrders: Int = 0
 )
 
+data class MonthComparisonState(
+  val currentMonthName: String = "",
+  val previousMonthName: String = "",
+  val currentOrders: Int = 0,
+  val previousOrders: Int = 0,
+  val ordersDelta: Int = 0,
+  val ordersPercentDelta: Int = 0,
+  val paceDayCutoff: Int = 1,
+  val currentMtdOrders: Int = 0,
+  val previousMtdOrders: Int = 0,
+  val mtdOrdersDelta: Int = 0,
+  val currentNetProfit: Double = 0.0,
+  val previousNetProfit: Double = 0.0,
+  val profitDelta: Double = 0.0,
+  val todayDay: Int = 1,
+  val todayOrders: Int = 0,
+  val prevSameDayOrders: Int = 0,
+  val todayDelta: Int = 0,
+  val currentActiveDays: Int = 0,
+  val previousActiveDays: Int = 0,
+  val currentBestDay: Int = 0,
+  val currentBestOrders: Int = 0,
+  val previousBestDay: Int = 0,
+  val previousBestOrders: Int = 0,
+  val daysBeatingLastMonth: Int = 0,
+  val isViewingCurrentMonth: Boolean = true,
+  val motivationHeadline: String = ""
+)
+
+data class MonthEndingIntroData(
+  val endedYear: Int,
+  val endedMonth: Int,
+  val endedMonthName: String,
+  val nextYear: Int,
+  val nextMonth: Int,
+  val nextMonthName: String,
+  val endedSummary: MonthlySummary,
+  val priorSummary: MonthlySummary,
+  val currency: String,
+  val dailyTargetPace: Float,
+  val isAutomaticRollover: Boolean
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(application: Application) : AndroidViewModel(application) {
   private val database = AppDatabase.getDatabase(application)
   private val orderRepository = OrderRepository(database.orderDao())
@@ -91,6 +140,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       _selectedYear.value = newY
       _selectedMonth.value = newM
     }
+    checkAndTriggerMonthRolloverIntro(newY, newM)
   }
 
   private val _selectedMetric = MutableStateFlow("Daily Orders")
@@ -143,7 +193,134 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun dismissUpdateCenter() {
     _showUpdateCenterModal.value = false
+    _updateCheckResult.value = null
     _downloadStatus.value = DownloadStatus.Idle
+  }
+
+  private val _monthEndingIntroData = MutableStateFlow<MonthEndingIntroData?>(null)
+  val monthEndingIntroData: StateFlow<MonthEndingIntroData?> = _monthEndingIntroData.asStateFlow()
+
+  private var rolloverCheckedThisSession = false
+
+  private fun checkAndTriggerMonthRolloverIntro(currentYear: Int, currentMonth: Int) {
+    if (rolloverCheckedThisSession) return
+    rolloverCheckedThisSession = true
+    val currentYm = String.format("%04d-%02d", currentYear, currentMonth)
+    val lastSeenYm = preferencesManager.getLastSeenYearMonth()
+    if (lastSeenYm == null) {
+      preferencesManager.setLastSeenYearMonth(currentYm)
+      return
+    }
+    if (lastSeenYm < currentYm) {
+      // Calendar month rolled over -> show full-screen ending wrap for previous month & welcome new month!
+      val (endedY, endedM) = previousYearMonthOf(currentYear, currentMonth)
+      viewModelScope.launch {
+        buildAndShowIntro(
+          endedYear = endedY,
+          endedMonth = endedM,
+          nextYear = currentYear,
+          nextMonth = currentMonth,
+          isAutomatic = true
+        )
+      }
+    }
+  }
+
+  fun launchMonthEndingIntro(
+    endedYear: Int? = null,
+    endedMonth: Int? = null
+  ) {
+    val targetEndedY: Int
+    val targetEndedM: Int
+    val targetNextY: Int
+    val targetNextM: Int
+
+    if (endedYear != null && endedMonth != null) {
+      targetEndedY = endedYear
+      targetEndedM = endedMonth
+      val nextPair = nextYearMonthOf(endedYear, endedMonth)
+      targetNextY = nextPair.first
+      targetNextM = nextPair.second
+    } else {
+      // Default: wrap the previous month leading into the currently selected month
+      val selY = _selectedYear.value
+      val selM = _selectedMonth.value
+      val prevPair = previousYearMonthOf(selY, selM)
+      targetEndedY = prevPair.first
+      targetEndedM = prevPair.second
+      targetNextY = selY
+      targetNextM = selM
+    }
+
+    viewModelScope.launch {
+      buildAndShowIntro(
+        endedYear = targetEndedY,
+        endedMonth = targetEndedM,
+        nextYear = targetNextY,
+        nextMonth = targetNextM,
+        isAutomatic = false
+      )
+    }
+  }
+
+  fun dismissMonthEndingIntro(switchToNextMonth: Boolean = true) {
+    val intro = _monthEndingIntroData.value
+    _monthEndingIntroData.value = null
+    val now = Calendar.getInstance()
+    preferencesManager.setLastSeenYearMonth(
+      String.format("%04d-%02d", now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1)
+    )
+    if (switchToNextMonth && intro != null) {
+      _selectedYear.value = intro.nextYear
+      _selectedMonth.value = intro.nextMonth
+    }
+  }
+
+  private suspend fun buildAndShowIntro(
+    endedYear: Int,
+    endedMonth: Int,
+    nextYear: Int,
+    nextMonth: Int,
+    isAutomatic: Boolean
+  ) {
+    val userSettings = settings.value
+    val endedOrders = orderRepository.getOrdersForMonthSnapshot(endedYear, endedMonth)
+    val (priorY, priorM) = previousYearMonthOf(endedYear, endedMonth)
+    val priorOrders = orderRepository.getOrdersForMonthSnapshot(priorY, priorM)
+
+    val endedSummary = computeMonthlySummary(endedOrders, userSettings)
+    val priorSummary = computeMonthlySummary(priorOrders, userSettings)
+
+    val nextCal = Calendar.getInstance().apply {
+      set(Calendar.YEAR, nextYear)
+      set(Calendar.MONTH, nextMonth - 1)
+      set(Calendar.DAY_OF_MONTH, 1)
+    }
+    val nextDaysCount = nextCal.getActualMaximum(Calendar.DAY_OF_MONTH).coerceAtLeast(1)
+    val target = if (userSettings.targetOrders > 0) userSettings.targetOrders else 400
+    val dailyPace = target.toFloat() / nextDaysCount.toFloat()
+
+    _monthEndingIntroData.value = MonthEndingIntroData(
+      endedYear = endedYear,
+      endedMonth = endedMonth,
+      endedMonthName = MONTH_NAMES.getOrElse(endedMonth - 1) { "Previous" },
+      nextYear = nextYear,
+      nextMonth = nextMonth,
+      nextMonthName = MONTH_NAMES.getOrElse(nextMonth - 1) { "Next" },
+      endedSummary = endedSummary,
+      priorSummary = priorSummary,
+      currency = userSettings.currency,
+      dailyTargetPace = dailyPace,
+      isAutomaticRollover = isAutomatic
+    )
+  }
+
+  private fun previousYearMonthOf(year: Int, month: Int): Pair<Int, Int> {
+    return if (month <= 1) Pair(year - 1, 12) else Pair(year, month - 1)
+  }
+
+  private fun nextYearMonthOf(year: Int, month: Int): Pair<Int, Int> {
+    return if (month >= 12) Pair(year + 1, 1) else Pair(year, month + 1)
   }
 
   private val _showThemeStudio = MutableStateFlow(false)
@@ -180,6 +357,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     viewModelScope.launch {
+      checkAndTriggerMonthRolloverIntro(
+        initialCal.get(Calendar.YEAR),
+        initialCal.get(Calendar.MONTH) + 1
+      )
+    }
+
+    viewModelScope.launch {
       kotlinx.coroutines.delay(2500)
       try {
         val result = updateManager.checkUpdate()
@@ -203,13 +387,125 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     orderRepository.getOrdersForMonth(year, month)
   }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+  // Flow of orders for the previous month relative to (selectedYear, selectedMonth)
+  val previousMonthOrdersList: StateFlow<List<OrderDayEntity>> = combine(_selectedYear, _selectedMonth) { year, month ->
+    previousYearMonthOf(year, month)
+  }.flatMapLatest { (prevYear, prevMonth) ->
+    orderRepository.getOrdersForMonth(prevYear, prevMonth)
+  }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
   // Map of dayOfMonth -> OrderDayEntity
   val ordersMap: StateFlow<Map<Int, OrderDayEntity>> = ordersList.combine(_selectedMonth) { list, _ ->
     list.associateBy { it.day }
   }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
+  // Map of dayOfMonth -> OrderDayEntity for Previous Month (for day-by-day comparison)
+  val previousMonthOrdersMap: StateFlow<Map<Int, OrderDayEntity>> = previousMonthOrdersList.combine(_selectedMonth) { list, _ ->
+    list.associateBy { it.day }
+  }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
   // Summary computations
   val monthlySummary: StateFlow<MonthlySummary> = combine(ordersList, settings) { orders, userSettings ->
+    computeMonthlySummary(orders, userSettings)
+  }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MonthlySummary())
+
+  val previousMonthSummary: StateFlow<MonthlySummary> = combine(previousMonthOrdersList, settings) { orders, userSettings ->
+    computeMonthlySummary(orders, userSettings)
+  }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MonthlySummary())
+
+  // Live Month-Over-Month + Day-by-Day Comparison State
+  val monthComparison: StateFlow<MonthComparisonState> = combine(
+    ordersList,
+    previousMonthOrdersList,
+    settings,
+    _selectedYear,
+    _selectedMonth
+  ) { currOrders, prevOrders, userSettings, selYear, selMonth ->
+    val currSum = computeMonthlySummary(currOrders, userSettings)
+    val prevSum = computeMonthlySummary(prevOrders, userSettings)
+
+    val (_, prevM) = previousYearMonthOf(selYear, selMonth)
+    val currMonthName = MONTH_NAMES.getOrElse(selMonth - 1) { "Current" }
+    val prevMonthName = MONTH_NAMES.getOrElse(prevM - 1) { "Previous" }
+
+    val nowCal = Calendar.getInstance()
+    val nowY = nowCal.get(Calendar.YEAR)
+    val nowM = nowCal.get(Calendar.MONTH) + 1
+    val nowD = nowCal.get(Calendar.DAY_OF_MONTH)
+    val isCurrent = (selYear == nowY && selMonth == nowM)
+
+    val paceCutoff = if (isCurrent) nowD else 31
+    val currMtd = currOrders.filter { it.day <= paceCutoff }.sumOf { it.orders }
+    val prevMtd = prevOrders.filter { it.day <= paceCutoff }.sumOf { it.orders }
+    val mtdDelta = currMtd - prevMtd
+
+    val totalDelta = currSum.totalOrders - prevSum.totalOrders
+    val pctDelta = if (prevSum.totalOrders > 0) {
+      ((totalDelta.toFloat() / prevSum.totalOrders.toFloat()) * 100f).toInt()
+    } else if (currSum.totalOrders > 0) 100 else 0
+
+    val currByDay = currOrders.associateBy { it.day }
+    val prevByDay = prevOrders.associateBy { it.day }
+
+    val activeDayForCompare = if (isCurrent) nowD else (currOrders.maxOfOrNull { it.day } ?: 1)
+    val todayOrd = currByDay[activeDayForCompare]?.orders ?: 0
+    val prevSameDayOrd = prevByDay[activeDayForCompare]?.orders ?: 0
+    val todayDelta = todayOrd - prevSameDayOrd
+
+    val daysBeating = (1..31).count { d ->
+      val c = currByDay[d]?.orders ?: 0
+      val p = prevByDay[d]?.orders ?: 0
+      c > 0 && c > p
+    }
+
+    val headline = when {
+      isCurrent && todayOrd == 0 && prevSameDayOrd > 0 ->
+        "Beat $prevMonthName Day $activeDayForCompare's $prevSameDayOrd orders today!"
+      isCurrent && todayDelta > 0 ->
+        "On fire! +$todayDelta more than $prevMonthName Day $activeDayForCompare!"
+      isCurrent && todayDelta < 0 ->
+        "Just ${kotlin.math.abs(todayDelta) + 1} more orders today to overtake $prevMonthName!"
+      mtdDelta > 0 ->
+        "Leading $prevMonthName pace by +$mtdDelta orders!"
+      mtdDelta < 0 ->
+        "${kotlin.math.abs(mtdDelta)} orders behind $prevMonthName pace — push hard!"
+      currSum.totalOrders > 0 ->
+        "Neck & neck with $prevMonthName! Every order counts."
+      else ->
+        "Log today's orders to start your live win streak!"
+    }
+
+    MonthComparisonState(
+      currentMonthName = currMonthName,
+      previousMonthName = prevMonthName,
+      currentOrders = currSum.totalOrders,
+      previousOrders = prevSum.totalOrders,
+      ordersDelta = totalDelta,
+      ordersPercentDelta = pctDelta,
+      paceDayCutoff = paceCutoff,
+      currentMtdOrders = currMtd,
+      previousMtdOrders = prevMtd,
+      mtdOrdersDelta = mtdDelta,
+      currentNetProfit = currSum.netProfit,
+      previousNetProfit = prevSum.netProfit,
+      profitDelta = currSum.netProfit - prevSum.netProfit,
+      todayDay = activeDayForCompare,
+      todayOrders = todayOrd,
+      prevSameDayOrders = prevSameDayOrd,
+      todayDelta = todayDelta,
+      currentActiveDays = currSum.totalDaysWithData,
+      previousActiveDays = prevSum.totalDaysWithData,
+      currentBestDay = currSum.bestDay,
+      currentBestOrders = currSum.bestDayOrders,
+      previousBestDay = prevSum.bestDay,
+      previousBestOrders = prevSum.bestDayOrders,
+      daysBeatingLastMonth = daysBeating,
+      isViewingCurrentMonth = isCurrent,
+      motivationHeadline = headline
+    )
+  }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MonthComparisonState())
+
+  private fun computeMonthlySummary(orders: List<OrderDayEntity>, userSettings: UserSettings): MonthlySummary {
     val totalOrders = orders.sumOf { it.orders }
     val totalTips = orders.sumOf { it.tip }
     val totalGas = orders.sumOf { it.gas }
@@ -229,20 +525,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       val dayEarnings = (it.orders * userSettings.normalComm) + it.tip - it.gas
       userSettings.dailyEarningsGoal > 0 && dayEarnings >= userSettings.dailyEarningsGoal
     }
+    val bestEntity = orders.maxByOrNull { it.orders }
 
-    MonthlySummary(
+    return MonthlySummary(
       totalOrders = totalOrders,
       totalTips = totalTips,
       totalGas = totalGas,
       netProfit = netProfit,
+      commissionEarned = commission,
       targetOrders = normalTarget,
       completedOrders = totalOrders,
       remainingOrders = remaining,
       targetProgress = progress,
       daysHittingGoal = daysHitGoal,
-      totalDaysWithData = daysWithData
+      totalDaysWithData = daysWithData,
+      bestDay = bestEntity?.day ?: 0,
+      bestDayOrders = bestEntity?.orders ?: 0
     )
-  }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MonthlySummary())
+  }
 
   fun setTab(tab: NavigationTab) {
     _currentTab.value = tab

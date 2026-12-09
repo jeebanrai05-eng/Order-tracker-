@@ -943,12 +943,12 @@ fun SettingsScreen(
             viewModel.saveFullConfiguration(
               settings.copy(
                 currency = currencyInput.trim().ifBlank { "K.D" },
-                baseSalary = baseSalaryInput.toDoubleOrNull() ?: 0.0,
+                baseSalary = baseSalaryInput.replace(",", ".").toDoubleOrNull() ?: 0.0,
                 targetOrders = targetOrdersInput.toIntOrNull() ?: 400,
                 maxOrders = maxOrdersInput.toIntOrNull() ?: 400,
-                normalComm = normalCommInput.toDoubleOrNull() ?: 0.5,
-                extraComm = extraCommInput.toDoubleOrNull() ?: 0.8,
-                dailyEarningsGoal = dailyEarningsGoalInput.toDoubleOrNull() ?: 15.0
+                normalComm = normalCommInput.replace(",", ".").toDoubleOrNull() ?: 0.5,
+                extraComm = extraCommInput.replace(",", ".").toDoubleOrNull() ?: 0.8,
+                dailyEarningsGoal = dailyEarningsGoalInput.replace(",", ".").toDoubleOrNull() ?: 15.0
               )
             )
           }

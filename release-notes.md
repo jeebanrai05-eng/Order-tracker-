@@ -1,16 +1,16 @@
-## Order Tracker 2.1.1 (Build 11)
+## Order Tracker 2.1.2 (Build 12)
 
 ### Release Information
-* **Version Name:** 2.1.1
-* **Version Code:** 11
+* **Version Name:** 2.1.2
+* **Version Code:** 12
 * **Package Name:** com.ordercom
 * **Release Date:** 2026-12-09
-* **File Size:** 19.66 MB (20619855 bytes)
+* **File Size:** 19.73 MB (20685391 bytes)
 
 ### Security Verification
 * **APK SHA-256 Checksum:**
   ```
-  c05ba0f95d080335c7a9539f049b5edaa50e05822e0d5528bcd4bc7424e38ad5
+  e7f119a3018043d5fa620f5ef4dfd6cd0b9c7c641226220f189fb7cbeffb05fd
   ```
 * **Signing Certificate SHA-256 Fingerprint:**
   ```
@@ -18,7 +18,7 @@
   ```
 
 ### Changelog:
-Release v2.1.1: Automatic live Date/Day/Month detection, smooth auto-scroll to Today, cyber blink/flicker highlight animation, and running neon corner border light effect.
+Release v2.1.2: Full-screen Month-Ending Performance & Welcome Next Month intro animation, live day-by-day & month-over-month order comparison, silky slow-gliding border light, smooth month switching, and sync/auth/dialog error fixes.
 
 ---
 *Verified and generated with automated cryptographic self-update manifest.*

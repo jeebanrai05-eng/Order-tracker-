@@ -1,12 +1,16 @@
 package com.example.data
 
+import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.util.Calendar
+import java.util.Locale
 
 class OrderRepository(
   private val orderDao: OrderDao
@@ -22,10 +26,14 @@ class OrderRepository(
     return orderDao.getOrdersForMonth(year, month)
   }
 
+  suspend fun getOrdersForMonthSnapshot(year: Int, month: Int): List<OrderDayEntity> = withContext(Dispatchers.IO) {
+    orderDao.getAllOrders().filter { it.year == year && it.month == month }
+  }
+
   suspend fun saveOrderDay(order: OrderDayEntity) = withContext(Dispatchers.IO) {
     orderDao.insertOrUpdate(order)
-    // If logged in, optionally sync to firestore asynchronously
-    val user = try { FirebaseAuth.getInstance().currentUser } catch (e: Exception) { null }
+    // If logged in to Firebase, asynchronously mirror to Firestore without blocking local save
+    val user = try { FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
     val fs = firestore
     if (user != null && fs != null) {
       try {
@@ -45,17 +53,25 @@ class OrderRepository(
           .collection("orders")
           .document(order.id)
           .set(map, SetOptions.merge())
+          .addOnFailureListener { err ->
+            Log.w("OrderRepository", "Background Firestore mirror skipped: ${err.localizedMessage}")
+          }
       } catch (_: Exception) {
-        // Local save succeeded, cloud backup will retry on next sync
+        // Local save succeeded; cloud backup retries on manual sync
       }
     }
   }
 
   suspend fun syncWithCloud(): Result<Int> = withContext(Dispatchers.IO) {
-    val user = FirebaseAuth.getInstance().currentUser
-      ?: return@withContext Result.failure(Exception("User not logged in"))
+    val user = try { FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+    if (user == null) {
+      val localCount = orderDao.getAllOrders().size
+      return@withContext Result.failure(
+        Exception("Local mode active ($localCount records saved on device). Sign in with Google or Email to sync with Cloud.")
+      )
+    }
     val db = firestore
-      ?: return@withContext Result.failure(Exception("Firestore not available"))
+      ?: return@withContext Result.failure(Exception("Cloud Firestore initializing. Please retry in a moment."))
 
     try {
       // 1. Upload local data to cloud
@@ -87,11 +103,15 @@ class OrderRepository(
         .get()
         .await()
 
+      val fallbackCal = Calendar.getInstance()
+      val fallbackYear = fallbackCal.get(Calendar.YEAR)
+      val fallbackMonth = fallbackCal.get(Calendar.MONTH) + 1
+
       val remoteOrders = mutableListOf<OrderDayEntity>()
       for (doc in snapshot.documents) {
         val id = doc.getString("id") ?: doc.id
-        val year = doc.getLong("year")?.toInt() ?: 2026
-        val month = doc.getLong("month")?.toInt() ?: 10
+        val year = doc.getLong("year")?.toInt() ?: fallbackYear
+        val month = doc.getLong("month")?.toInt() ?: fallbackMonth
         val day = doc.getLong("day")?.toInt() ?: 1
         val orders = doc.getLong("orders")?.toInt() ?: 0
         val tip = doc.getDouble("tip") ?: 0.0
@@ -119,10 +139,12 @@ class OrderRepository(
       }
 
       Result.success(localOrders.size + remoteOrders.size)
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       val raw = e.message ?: e.localizedMessage ?: ""
       val friendlyMessage = if (raw.contains("PERMISSION_DENIED", ignoreCase = true) || raw.contains("insufficient permissions", ignoreCase = true)) {
-        "Firestore Permission Denied: Firebase Console rules are locked. Please publish the security rules in Firebase Console for project 'order-tracking-ec763'."
+        "Your data is safely stored on your device. Cloud rules on Firebase project 'order-tracking-ec763' need to be published to enable remote sync."
       } else {
         raw.ifBlank { "Cloud sync failed" }
       }
@@ -131,7 +153,8 @@ class OrderRepository(
   }
 
   suspend fun saveSettingsToCloud(settings: UserSettings): Result<Unit> = withContext(Dispatchers.IO) {
-    val user = FirebaseAuth.getInstance().currentUser ?: return@withContext Result.success(Unit)
+    val user = try { FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+      ?: return@withContext Result.success(Unit)
     val db = firestore ?: return@withContext Result.failure(Exception("Firestore not available"))
     try {
       val map = hashMapOf(
@@ -153,13 +176,16 @@ class OrderRepository(
         .set(map, SetOptions.merge())
         .await()
       Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       Result.failure(e)
     }
   }
 
   suspend fun fetchSettingsFromCloud(): UserSettings? = withContext(Dispatchers.IO) {
-    val user = FirebaseAuth.getInstance().currentUser ?: return@withContext null
+    val user = try { FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+      ?: return@withContext null
     val db = firestore ?: return@withContext null
     try {
       val doc = db.collection("users")
@@ -200,12 +226,12 @@ class OrderRepository(
     sb.append("=== ORDER TRACKER REPORT ===\n")
     sb.append("Month: $month/$year\n")
     sb.append("Total Orders: $totalOrders\n")
-    sb.append("Total Tips: $currency ${String.format("%.3f", totalTips)}\n")
-    sb.append("Total Gas: $currency ${String.format("%.3f", totalGas)}\n\n")
+    sb.append("Total Tips: $currency ${String.format(Locale.US, "%.3f", totalTips)}\n")
+    sb.append("Total Gas: $currency ${String.format(Locale.US, "%.3f", totalGas)}\n\n")
     sb.append("Day | Orders | Tip | Gas\n")
     sb.append("---------------------------\n")
     for (item in orders.sortedBy { it.day }) {
-      sb.append(String.format("%2d  | %6d | %8.3f | %8.3f\n", item.day, item.orders, item.tip, item.gas))
+      sb.append(String.format(Locale.US, "%2d  | %6d | %8.3f | %8.3f\n", item.day, item.orders, item.tip, item.gas))
     }
     sb.toString()
   }
@@ -219,7 +245,7 @@ class OrderRepository(
     val sb = StringBuilder()
     sb.append("Date,Year,Month,Day,Orders,Tip ($currency),Gas ($currency),Notes\n")
     for (o in orders) {
-      sb.append("${o.id},${o.year},${o.month},${o.day},${o.orders},${String.format("%.3f", o.tip)},${String.format("%.3f", o.gas)},\"${o.notes.replace("\"", "\"\"")}\"\n")
+      sb.append("${o.id},${o.year},${o.month},${o.day},${o.orders},${String.format(Locale.US, "%.3f", o.tip)},${String.format(Locale.US, "%.3f", o.gas)},\"${o.notes.replace("\"", "\"\"")}\"\n")
     }
     sb.toString()
   }

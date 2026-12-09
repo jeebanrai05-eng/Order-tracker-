@@ -1,12 +1,12 @@
 {
-  "versionCode": 11,
-  "versionName": "2.1.1",
+  "versionCode": 12,
+  "versionName": "2.1.2",
   "packageName": "com.ordercom",
-  "downloadUrl": "https://github.com/jeebanrai05-eng/Order-tracker-/releases/download/v2.1.1/app-release.apk",
-  "fileSize": 20619855,
-  "sha256": "c05ba0f95d080335c7a9539f049b5edaa50e05822e0d5528bcd4bc7424e38ad5",
+  "downloadUrl": "https://github.com/jeebanrai05-eng/Order-tracker-/releases/download/v2.1.2/app-release.apk",
+  "fileSize": 20685391,
+  "sha256": "e7f119a3018043d5fa620f5ef4dfd6cd0b9c7c641226220f189fb7cbeffb05fd",
   "certSha256": "2523424FDCA4A6EFAF07756779949EF531C579219488036E19426ADB5DFA9B95",
-  "releaseNotes": "Release v2.1.1: Automatic live Date/Day/Month detection, smooth auto-scroll to Today, cyber blink/flicker highlight animation, and running neon corner border light effect.",
+  "releaseNotes": "Release v2.1.2: Full-screen Month-Ending Performance & Welcome Next Month intro animation, live day-by-day & month-over-month order comparison, silky slow-gliding border light, smooth month switching, and sync/auth/dialog error fixes.",
   "releaseDate": "2026-12-09",
   "isMandatory": false
 }

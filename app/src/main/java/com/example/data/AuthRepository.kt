@@ -5,7 +5,8 @@ import android.util.Log
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
@@ -24,9 +25,13 @@ sealed class AuthUiState {
 
 class AuthRepository {
 
+  private var authListenerAttached = false
+
   fun getFirebaseAuth(context: Context? = null): FirebaseAuth? {
     try {
-      return FirebaseAuth.getInstance()
+      val auth = FirebaseAuth.getInstance()
+      attachAuthListenerIfNeeded(auth)
+      return auth
     } catch (e: Exception) {
       Log.w("AuthRepository", "Default FirebaseApp not found, initializing programmatically", e)
       try {
@@ -39,12 +44,34 @@ class AuthRepository {
             .setStorageBucket("order-tracking-ec763.firebasestorage.app")
             .build()
           FirebaseApp.initializeApp(context.applicationContext, options)
-          return FirebaseAuth.getInstance()
+          val auth = FirebaseAuth.getInstance()
+          attachAuthListenerIfNeeded(auth)
+          return auth
         }
       } catch (initErr: Exception) {
         Log.e("AuthRepository", "Programmatic FirebaseApp initialization failed", initErr)
       }
       return null
+    }
+  }
+
+  private fun attachAuthListenerIfNeeded(auth: FirebaseAuth) {
+    if (!authListenerAttached) {
+      authListenerAttached = true
+      auth.addAuthStateListener { firebaseAuth ->
+        val user = firebaseAuth.currentUser
+        if (user != null) {
+          _authState.value = AuthUiState.LoggedIn(
+            email = user.email ?: "User",
+            uid = user.uid,
+            displayName = user.displayName ?: ""
+          )
+        } else if (_authState.value !is AuthUiState.LoggedIn ||
+          (_authState.value as AuthUiState.LoggedIn).uid != "local_driver_session"
+        ) {
+          _authState.value = AuthUiState.LoggedOut
+        }
+      }
     }
   }
 
@@ -95,14 +122,12 @@ class AuthRepository {
         "508672273546-mb8s1o2e01q4hjbf4icuo0a39h34q8m6.apps.googleusercontent.com"
       }
 
-      val googleIdOption = GetGoogleIdOption.Builder()
-        .setFilterByAuthorizedAccounts(false)
-        .setServerClientId(clientId)
-        .setAutoSelectEnabled(false)
+      // Use GetSignInWithGoogleOption for reliable interactive Google Sign-In picker
+      val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(clientId)
         .build()
 
       val request = GetCredentialRequest.Builder()
-        .addCredentialOption(googleIdOption)
+        .addCredentialOption(signInWithGoogleOption)
         .build()
 
       val result = credentialManager.getCredential(context, request)
@@ -119,6 +144,14 @@ class AuthRepository {
       } else {
         Result.failure(Exception("Unrecognized credential type: ${credential.type}"))
       }
+    } catch (e: GetCredentialCancellationException) {
+      Log.w("AuthRepository", "Google Sign-In cancelled by user or play services config", e)
+      Result.failure(
+        Exception(
+          "Google Sign-In cancelled. Please choose an account or log in with Email & Password.",
+          e
+        )
+      )
     } catch (e: Exception) {
       val rawMsg = e.message ?: e.localizedMessage ?: "Sign-in error"
       val isNoCredentialOrReauth = rawMsg.contains("16") ||
@@ -130,7 +163,7 @@ class AuthRepository {
       if (isNoCredentialOrReauth) {
         Result.failure(
           Exception(
-            "Google Sign-In canceled or no Google Account selected. You can also log in instantly with Email!",
+            "Google Sign-In unavailable on this device/build. You can log in anytime with Email!",
             e
           )
         )

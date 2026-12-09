@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -7,9 +8,13 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +39,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -67,13 +73,16 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OrderDayEntity
 import com.example.ui.MainViewModel
+import com.example.ui.MonthComparisonState
 import com.example.ui.components.DayEditSheet
 import com.example.ui.components.MONTH_NAMES
 import com.example.ui.components.MonthSelectorHeader
+import com.example.ui.theme.GoldPrimary
 import com.example.ui.theme.MaterialThemeColors
 import com.example.ui.theme.ProfitGreen
 import com.example.ui.theme.WarningRed
@@ -96,8 +105,9 @@ fun OrdersScreen(
   val todayMonth by viewModel.todayMonth.collectAsState()
   val todayDay by viewModel.todayDay.collectAsState()
   val ordersMap by viewModel.ordersMap.collectAsState()
+  val previousOrdersMap by viewModel.previousMonthOrdersMap.collectAsState()
+  val monthComparison by viewModel.monthComparison.collectAsState()
   val settings by viewModel.settings.collectAsState()
-  val daysInMonth = viewModel.getDaysInSelectedMonth()
   val monthName = MONTH_NAMES.getOrElse(month - 1) { "January" }
   val themeColors = MaterialThemeColors
   val scope = rememberCoroutineScope()
@@ -106,6 +116,9 @@ fun OrdersScreen(
   val editingDayFromVm by viewModel.editingDay.collectAsState()
   var editingDay by remember { mutableStateOf<Int?>(null) }
   var highlightReplayToken by remember { mutableIntStateOf(1) }
+
+  // Track month navigation direction for smooth slide transition
+  var navDirection by remember { mutableIntStateOf(1) }
 
   // Ensure present date/month/year stay fresh whenever screen enters composition
   LaunchedEffect(Unit) {
@@ -121,8 +134,9 @@ fun OrdersScreen(
   }
 
   val isViewingCurrentMonth = (year == todayYear && month == todayMonth)
+  val daysInMonth = viewModel.getDaysInSelectedMonth()
 
-  // Live formatted Bar, Gate, Mahina string (e.g. "Wednesday, 9 Dec 2026")
+  // Live formatted Bar, Gate, Mahina string (e.g. "Wed, 9 Dec 2026")
   val todayFullDateLabel = remember(todayYear, todayMonth, todayDay) {
     val cal = Calendar.getInstance().apply {
       set(Calendar.YEAR, todayYear)
@@ -132,22 +146,12 @@ fun OrdersScreen(
     SimpleDateFormat("EEE, d MMM yyyy", Locale.getDefault()).format(cal.time)
   }
 
-  // Auto-scroll smoothly down to today's row & trigger arrival blink/flicker spotlight
+  // Auto-scroll smoothly down to today's row when opening/switching to current month
   LaunchedEffect(isViewingCurrentMonth, year, month, todayDay, highlightReplayToken) {
     if (isViewingCurrentMonth && todayDay in 1..daysInMonth) {
-      delay(140)
+      delay(160)
       val targetIndex = (todayDay - 4).coerceAtLeast(0)
       listState.animateScrollToItem(targetIndex)
-    }
-  }
-
-  // Precompute Bar (Day-of-Week) for each day in the selected month
-  val dayOfWeekLabels = remember(year, month, daysInMonth) {
-    val cal = Calendar.getInstance()
-    (1..daysInMonth).map { day ->
-      cal.set(year, month - 1, day)
-      val dow = cal.get(Calendar.DAY_OF_WEEK) - 1
-      SHORT_DAYS.getOrElse(dow) { "" }
     }
   }
 
@@ -161,31 +165,42 @@ fun OrdersScreen(
   ) {
     Spacer(modifier = Modifier.height(6.dp))
 
-    // 1. Centered Month Selector Header: ( < )  Month Year ▾  ( > )
+    // 1. Centered Month Selector Header: ( < )  December 2026 ▾  ( > )
     MonthSelectorHeader(
       year = year,
       month = month,
-      onPreviousMonth = { viewModel.previousMonth() },
-      onNextMonth = { viewModel.nextMonth() },
-      onSelectYearMonth = { y, m -> viewModel.setYearAndMonth(y, m) },
+      onPreviousMonth = {
+        navDirection = -1
+        viewModel.previousMonth()
+      },
+      onNextMonth = {
+        navDirection = 1
+        viewModel.nextMonth()
+      },
+      onSelectYearMonth = { y, m ->
+        navDirection = if (y * 12 + m >= year * 12 + month) 1 else -1
+        viewModel.setYearAndMonth(y, m)
+      },
       onTodayClick = {
+        navDirection = if (todayYear * 12 + todayMonth >= year * 12 + month) 1 else -1
         viewModel.refreshCurrentDateIfChanged(snapToTodayIfDateChanged = false)
         viewModel.setYearAndMonth(todayYear, todayMonth)
         highlightReplayToken++
         scope.launch {
-          delay(120)
+          delay(140)
           val targetIndex = (todayDay - 4).coerceAtLeast(0)
           listState.animateScrollToItem(targetIndex)
         }
       }
     )
 
-    // 1b. Live Auto-Detected Today Pill (Bar • Gate • Mahina) - tap to auto-scroll & highlight Today
-    Box(
+    // 1b. Live Today Pill + Month-End Performance Intro Launcher
+    Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(bottom = 4.dp),
-      contentAlignment = Alignment.Center
+        .padding(horizontal = 16.dp, vertical = 2.dp),
+      horizontalArrangement = Arrangement.Center,
+      verticalAlignment = Alignment.CenterVertically
     ) {
       Row(
         modifier = Modifier
@@ -200,11 +215,12 @@ fun OrdersScreen(
             RoundedCornerShape(50)
           )
           .clickable {
+            navDirection = if (todayYear * 12 + todayMonth >= year * 12 + month) 1 else -1
             viewModel.refreshCurrentDateIfChanged(snapToTodayIfDateChanged = false)
             viewModel.setYearAndMonth(todayYear, todayMonth)
             highlightReplayToken++
             scope.launch {
-              delay(120)
+              delay(140)
               val targetIndex = (todayDay - 4).coerceAtLeast(0)
               listState.animateScrollToItem(targetIndex)
             }
@@ -230,13 +246,53 @@ fun OrdersScreen(
           color = themeColors.primary
         )
       }
+
+      Spacer(modifier = Modifier.width(8.dp))
+
+      // Quick Month-End Performance & Welcome Intro Button
+      Row(
+        modifier = Modifier
+          .testTag("btn_month_wrap_intro")
+          .clip(RoundedCornerShape(50))
+          .background(
+            if (themeColors.isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9)
+          )
+          .border(
+            1.dp,
+            themeColors.primary.copy(alpha = 0.25f),
+            RoundedCornerShape(50)
+          )
+          .clickable { viewModel.launchMonthEndingIntro() }
+          .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Icon(
+          imageVector = Icons.Default.AutoAwesome,
+          contentDescription = "Month Wrap Intro",
+          tint = GoldPrimary,
+          modifier = Modifier.size(12.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+          text = "Month Wrap",
+          fontSize = 11.sp,
+          fontWeight = FontWeight.Bold,
+          color = themeColors.textPrimary
+        )
+      }
     }
+
+    // 1c. Compact Live Day-by-Day & Month-vs-Previous-Month Comparison Strip
+    LiveComparisonBanner(
+      comparison = monthComparison,
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+    )
 
     // 2. Clean Table Headers:   [🛍️ Orders]   [💵 Tip]   [⛽ Gas]
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 24.dp, vertical = 6.dp),
+        .padding(horizontal = 24.dp, vertical = 4.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       Spacer(modifier = Modifier.width(60.dp))
@@ -287,29 +343,65 @@ fun OrdersScreen(
       }
     }
 
-    // 3. Clean Daily Cards List
-    LazyColumn(
-      state = listState,
+    // 3. Smooth Month-Switching Animated Daily Cards List
+    AnimatedContent(
+      targetState = Pair(year, month),
+      transitionSpec = {
+        val slideOffset = if (navDirection >= 0) 1 else -1
+        (slideInHorizontally(tween(340, easing = FastOutSlowInEasing)) { fullWidth ->
+          slideOffset * (fullWidth / 3)
+        } + fadeIn(tween(300))) togetherWith (
+          slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { fullWidth ->
+            -slideOffset * (fullWidth / 3)
+          } + fadeOut(tween(200))
+        )
+      },
       modifier = Modifier
         .fillMaxWidth()
         .weight(1f),
-      contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 110.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-      items(allDays.size, key = { allDays[it] }) { idx ->
-        val dayNum = allDays[idx]
-        val dayOfWeek = dayOfWeekLabels.getOrElse(idx) { "" }
-        val record = ordersMap[dayNum]
-        val isToday = (isViewingCurrentMonth && dayNum == todayDay)
+      label = "month_list_switch"
+    ) { (animYear, animMonth) ->
+      val animCal = remember(animYear, animMonth) {
+        Calendar.getInstance().apply {
+          set(Calendar.YEAR, animYear)
+          set(Calendar.MONTH, animMonth - 1)
+          set(Calendar.DAY_OF_MONTH, 1)
+        }
+      }
+      val animDaysInMonth = animCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+      val animDayLabels = remember(animYear, animMonth, animDaysInMonth) {
+        val c = Calendar.getInstance()
+        (1..animDaysInMonth).map { d ->
+          c.set(animYear, animMonth - 1, d)
+          SHORT_DAYS.getOrElse(c.get(Calendar.DAY_OF_WEEK) - 1) { "" }
+        }
+      }
+      val animIsCurrentMonth = (animYear == todayYear && animMonth == todayMonth)
 
-        SimpleOrderDayRow(
-          day = dayNum,
-          dayOfWeek = dayOfWeek,
-          isToday = isToday,
-          highlightReplayToken = highlightReplayToken,
-          record = record,
-          onClick = { editingDay = dayNum }
-        )
+      LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        items(animDaysInMonth, key = { it + 1 }) { idx ->
+          val dayNum = idx + 1
+          val dayOfWeek = animDayLabels.getOrElse(idx) { "" }
+          val record = ordersMap[dayNum]
+          val prevDayOrders = previousOrdersMap[dayNum]?.orders
+          val isToday = (animIsCurrentMonth && dayNum == todayDay)
+
+          SimpleOrderDayRow(
+            day = dayNum,
+            dayOfWeek = dayOfWeek,
+            isToday = isToday,
+            highlightReplayToken = highlightReplayToken,
+            record = record,
+            prevMonthDayOrders = prevDayOrders,
+            prevMonthShortName = monthComparison.previousMonthName.take(3),
+            onClick = { editingDay = dayNum }
+          )
+        }
       }
     }
   }
@@ -322,6 +414,8 @@ fun OrdersScreen(
       year = year,
       currency = settings.currency,
       currentRecord = ordersMap[day],
+      prevMonthDayOrders = previousOrdersMap[day]?.orders,
+      prevMonthName = monthComparison.previousMonthName.take(3),
       onDismiss = { editingDay = null },
       onSave = { d, orders, tip, gas, notes ->
         viewModel.saveDayRecord(d, orders, tip, gas, notes)
@@ -334,12 +428,157 @@ fun OrdersScreen(
 }
 
 @Composable
+private fun LiveComparisonBanner(
+  comparison: MonthComparisonState,
+  modifier: Modifier = Modifier
+) {
+  val themeColors = MaterialThemeColors
+  val mtdSign = if (comparison.mtdOrdersDelta >= 0) "+" else ""
+  val todaySign = if (comparison.todayDelta >= 0) "+" else ""
+  val mtdColor = when {
+    comparison.mtdOrdersDelta > 0 -> ProfitGreen
+    comparison.mtdOrdersDelta < 0 -> WarningRed
+    else -> themeColors.textSecondary
+  }
+  val todayColor = when {
+    comparison.todayDelta > 0 -> ProfitGreen
+    comparison.todayDelta < 0 -> WarningRed
+    else -> themeColors.textSecondary
+  }
+
+  Card(
+    modifier = modifier
+      .fillMaxWidth()
+      .testTag("card_live_comparison_banner"),
+    shape = RoundedCornerShape(14.dp),
+    colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground),
+    elevation = CardDefaults.cardElevation(defaultElevation = if (themeColors.isDark) 0.dp else 1.5.dp),
+    border = BorderStroke(
+      1.dp,
+      if (themeColors.isDark) themeColors.cardBorder else themeColors.primary.copy(alpha = 0.22f)
+    )
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .background(
+          Brush.horizontalGradient(
+            colors = listOf(
+              themeColors.primary.copy(alpha = if (themeColors.isDark) 0.08f else 0.05f),
+              Color.Transparent
+            )
+          )
+        )
+        .padding(horizontal = 12.dp, vertical = 9.dp)
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        // Day-by-Day live comparison
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier.weight(1f)
+        ) {
+          Text(text = "⚡", fontSize = 12.sp)
+          Spacer(modifier = Modifier.width(4.dp))
+          Column {
+            Text(
+              text = "Day ${comparison.todayDay} vs ${comparison.previousMonthName.take(3)}",
+              fontSize = 10.sp,
+              fontWeight = FontWeight.Medium,
+              color = themeColors.textMuted
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(
+                text = "${comparison.todayOrders} vs ${comparison.prevSameDayOrders}",
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = themeColors.textPrimary
+              )
+              if (comparison.todayOrders > 0 || comparison.prevSameDayOrders > 0) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                  text = "($todaySign${comparison.todayDelta})",
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = todayColor
+                )
+              }
+            }
+          }
+        }
+
+        Box(
+          modifier = Modifier
+            .width(1.dp)
+            .height(26.dp)
+            .background(themeColors.dividerColor)
+        )
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        // Month-to-Date live pace comparison
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier.weight(1.1f)
+        ) {
+          Text(text = "📊", fontSize = 12.sp)
+          Spacer(modifier = Modifier.width(4.dp))
+          Column {
+            Text(
+              text = "${comparison.currentMonthName.take(3)} vs ${comparison.previousMonthName.take(3)} (D1–${comparison.paceDayCutoff})",
+              fontSize = 10.sp,
+              fontWeight = FontWeight.Medium,
+              color = themeColors.textMuted,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(
+                text = "${comparison.currentMtdOrders} vs ${comparison.previousMtdOrders}",
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = themeColors.textPrimary
+              )
+              if (comparison.currentMtdOrders > 0 || comparison.previousMtdOrders > 0) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                  text = "($mtdSign${comparison.mtdOrdersDelta})",
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = mtdColor
+                )
+              }
+            }
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(4.dp))
+
+      Text(
+        text = comparison.motivationHeadline,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = themeColors.primary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+    }
+  }
+}
+
+@Composable
 private fun SimpleOrderDayRow(
   day: Int,
   dayOfWeek: String,
   isToday: Boolean,
   highlightReplayToken: Int,
   record: OrderDayEntity?,
+  prevMonthDayOrders: Int?,
+  prevMonthShortName: String,
   onClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
@@ -357,75 +596,61 @@ private fun SimpleOrderDayRow(
   )
 
   if (isToday) {
-    // Arrival Blink/Flicker Burst after auto-scroll lands on Today
-    val arrivalBurstAlpha = remember { Animatable(1f) }
+    val arrivalGlow = remember { Animatable(1f) }
     val arrivalPopScale = remember { Animatable(1f) }
 
     LaunchedEffect(highlightReplayToken, day) {
-      delay(360)
+      delay(340)
       launch {
-        arrivalPopScale.animateTo(1.028f, tween(140, easing = FastOutSlowInEasing))
-        arrivalPopScale.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+        arrivalPopScale.animateTo(1.022f, tween(220, easing = FastOutSlowInEasing))
+        arrivalPopScale.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
       }
-      // Sharp cyber flicker reveal (blink-blink-glow)
-      arrivalBurstAlpha.animateTo(0.25f, tween(65))
-      arrivalBurstAlpha.animateTo(1.40f, tween(85))
-      arrivalBurstAlpha.animateTo(0.30f, tween(65))
-      arrivalBurstAlpha.animateTo(1.35f, tween(85))
-      arrivalBurstAlpha.animateTo(0.45f, tween(70))
-      arrivalBurstAlpha.animateTo(1.0f, tween(160))
+      // Smooth modern arrival blink/spotlight pulse
+      arrivalGlow.animateTo(0.45f, tween(130, easing = FastOutSlowInEasing))
+      arrivalGlow.animateTo(1.22f, tween(170, easing = FastOutSlowInEasing))
+      arrivalGlow.animateTo(0.55f, tween(130, easing = FastOutSlowInEasing))
+      arrivalGlow.animateTo(1.18f, tween(170, easing = FastOutSlowInEasing))
+      arrivalGlow.animateTo(1.0f, tween(280, easing = FastOutSlowInEasing))
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "today_effects")
+    val infiniteTransition = rememberInfiniteTransition(label = "today_silk_effects")
 
-    // Continuous smooth running light position around the entire rounded-rect perimeter (0f -> 1f)
+    // Slower, ultra-smooth luxury perimeter loop (5.2s per complete lap around borders & corners)
     val runningLightProgress by infiniteTransition.animateFloat(
       initialValue = 0f,
       targetValue = 1f,
       animationSpec = infiniteRepeatable(
-        animation = tween(durationMillis = 2600, easing = LinearEasing),
+        animation = tween(durationMillis = 5200, easing = LinearEasing),
         repeatMode = RepeatMode.Restart
       ),
-      label = "running_border_light"
+      label = "running_border_light_slow"
     )
 
-    // Modern continuous blink / flicker modulation
-    val blinkPulse by infiniteTransition.animateFloat(
-      initialValue = 0.55f,
+    // Smooth, refined organic breathing/blink glow (replaces harsh flicker)
+    val smoothBreathe by infiniteTransition.animateFloat(
+      initialValue = 0.66f,
       targetValue = 1.0f,
       animationSpec = infiniteRepeatable(
-        animation = keyframes {
-          durationMillis = 1800
-          0.60f at 0
-          1.00f at 420
-          0.45f at 620
-          1.00f at 820
-          0.85f at 1350
-          0.55f at 1600
-          0.60f at 1800
-        },
-        repeatMode = RepeatMode.Restart
+        animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+        repeatMode = RepeatMode.Reverse
       ),
-      label = "today_blink_flicker"
+      label = "today_smooth_breathe"
     )
 
-    val combinedGlow = (blinkPulse * arrivalBurstAlpha.value).coerceIn(0.25f, 1.35f)
+    val combinedGlow = (smoothBreathe * arrivalGlow.value).coerceIn(0.45f, 1.25f)
     val bgAlpha = if (themeColors.isDark) {
-      (0.16f + 0.12f * combinedGlow).coerceIn(0.14f, 0.34f)
+      (0.14f + 0.08f * combinedGlow).coerceIn(0.12f, 0.28f)
     } else {
-      (0.09f + 0.08f * combinedGlow).coerceIn(0.08f, 0.22f)
+      (0.07f + 0.05f * combinedGlow).coerceIn(0.06f, 0.16f)
     }
 
     val borderPath = remember { Path() }
     val pathMeasure = remember { PathMeasure() }
-    val primaryBeamPath = remember { Path() }
-    val haloBeamPath = remember { Path() }
-    val coreBeamPath = remember { Path() }
-    val echoBeamPath = remember { Path() }
+    val segmentPath = remember { Path() }
 
     val primaryColor = themeColors.primary
     val accentColor = themeColors.accent
-    val highlightSpotColor = lerp(primaryColor, Color.White, 0.65f)
+    val highlightSpotColor = lerp(primaryColor, Color.White, 0.72f)
 
     Box(
       modifier = modifier
@@ -439,7 +664,7 @@ private fun SimpleOrderDayRow(
           drawContent()
 
           val cornerPx = 14.dp.toPx()
-          val strokePx = 2.4.dp.toPx()
+          val strokePx = 2.dp.toPx()
           val halfStroke = strokePx / 2f
 
           borderPath.reset()
@@ -457,108 +682,84 @@ private fun SimpleOrderDayRow(
           pathMeasure.setPath(borderPath, true)
           val totalLength = pathMeasure.length
           if (totalLength > 0f) {
-            // 1. Subtle breathing/blinking base perimeter border
+            // 1. Soft refined base perimeter frame
             drawPath(
               path = borderPath,
-              color = primaryColor.copy(alpha = (0.26f * combinedGlow).coerceIn(0.15f, 0.55f)),
-              style = Stroke(width = 1.4.dp.toPx())
+              color = primaryColor.copy(alpha = (0.22f * combinedGlow).coerceIn(0.14f, 0.42f)),
+              style = Stroke(width = 1.2.dp.toPx())
             )
 
             val headDist = runningLightProgress * totalLength
 
-            // 2. Soft Wide Glowing Outer Halo Trail (~28% perimeter)
-            extractWrappedPathSegment(
-              pathMeasure = pathMeasure,
-              totalLength = totalLength,
-              startDist = headDist - totalLength * 0.28f,
-              endDist = headDist,
-              outPath = haloBeamPath
-            )
-            drawPath(
-              path = haloBeamPath,
-              color = primaryColor.copy(alpha = (0.30f * combinedGlow).coerceIn(0.18f, 0.52f)),
-              style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+            // 2. Multi-layered silky tapered comet tail (glides smoothly around all 4 sides & corners)
+            val layers = listOf(
+              Triple(0.28f, 4.6.dp.toPx(), primaryColor.copy(alpha = (0.12f * combinedGlow).coerceIn(0.06f, 0.22f))),
+              Triple(0.20f, 3.0.dp.toPx(), primaryColor.copy(alpha = (0.28f * combinedGlow).coerceIn(0.14f, 0.44f))),
+              Triple(0.12f, 2.2.dp.toPx(), primaryColor.copy(alpha = (0.58f * smoothBreathe).coerceIn(0.35f, 0.78f))),
+              Triple(0.06f, 2.0.dp.toPx(), lerp(primaryColor, highlightSpotColor, 0.55f).copy(alpha = 0.88f)),
+              Triple(0.025f, 1.8.dp.toPx(), highlightSpotColor)
             )
 
-            // 3. Vivid Running Border Light Beam (~16% perimeter)
-            extractWrappedPathSegment(
-              pathMeasure = pathMeasure,
-              totalLength = totalLength,
-              startDist = headDist - totalLength * 0.16f,
-              endDist = headDist,
-              outPath = primaryBeamPath
-            )
-            drawPath(
-              path = primaryBeamPath,
-              color = primaryColor.copy(alpha = (0.90f * blinkPulse.coerceAtLeast(0.7f)).coerceIn(0f, 1f)),
-              style = Stroke(width = 2.7.dp.toPx(), cap = StrokeCap.Round)
-            )
+            layers.forEach { (lenFrac, widthPx, color) ->
+              extractWrappedPathSegment(
+                pathMeasure = pathMeasure,
+                totalLength = totalLength,
+                startDist = headDist - totalLength * lenFrac,
+                endDist = headDist,
+                outPath = segmentPath
+              )
+              drawPath(
+                path = segmentPath,
+                color = color,
+                style = Stroke(width = widthPx, cap = StrokeCap.Round)
+              )
+            }
 
-            // 4. White-Hot Core Streak (~5.5% perimeter) racing around corners
-            extractWrappedPathSegment(
-              pathMeasure = pathMeasure,
-              totalLength = totalLength,
-              startDist = headDist - totalLength * 0.055f,
-              endDist = headDist,
-              outPath = coreBeamPath
-            )
-            drawPath(
-              path = coreBeamPath,
-              color = highlightSpotColor,
-              style = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round)
-            )
-
-            // 5. Secondary Opposite Corner Echo Light (keeps opposite border/corner illuminated too)
-            val echoHead = (headDist + totalLength * 0.5f) % totalLength
-            extractWrappedPathSegment(
-              pathMeasure = pathMeasure,
-              totalLength = totalLength,
-              startDist = echoHead - totalLength * 0.13f,
-              endDist = echoHead,
-              outPath = echoBeamPath
-            )
-            drawPath(
-              path = echoBeamPath,
-              color = accentColor.copy(alpha = (0.68f * combinedGlow).coerceIn(0.35f, 0.92f)),
-              style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
-            )
-
-            // 6. Glowing Spark Orbs at Primary & Opposite Light Heads
+            // 3. Soft pearl-white corner-gliding aura orb at the head
             val headPos = pathMeasure.getPosition(headDist)
             if (headPos != Offset.Unspecified) {
               drawCircle(
                 brush = Brush.radialGradient(
                   colors = listOf(
-                    Color.White.copy(alpha = 0.95f),
-                    primaryColor.copy(alpha = 0.65f),
+                    Color.White.copy(alpha = 0.85f),
+                    primaryColor.copy(alpha = 0.40f),
                     Color.Transparent
                   ),
                   center = headPos,
-                  radius = 10.dp.toPx()
+                  radius = 7.5.dp.toPx()
                 ),
-                radius = 10.dp.toPx(),
-                center = headPos
-              )
-              drawCircle(
-                color = Color.White,
-                radius = 2.4.dp.toPx(),
+                radius = 7.5.dp.toPx(),
                 center = headPos
               )
             }
 
+            // 4. Gentle opposite perimeter tracer for balanced symmetry
+            val echoHead = (headDist + totalLength * 0.5f) % totalLength
+            extractWrappedPathSegment(
+              pathMeasure = pathMeasure,
+              totalLength = totalLength,
+              startDist = echoHead - totalLength * 0.14f,
+              endDist = echoHead,
+              outPath = segmentPath
+            )
+            drawPath(
+              path = segmentPath,
+              color = accentColor.copy(alpha = (0.45f * smoothBreathe).coerceIn(0.25f, 0.65f)),
+              style = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round)
+            )
             val echoPos = pathMeasure.getPosition(echoHead)
             if (echoPos != Offset.Unspecified) {
               drawCircle(
                 brush = Brush.radialGradient(
                   colors = listOf(
-                    Color.White.copy(alpha = 0.80f),
-                    accentColor.copy(alpha = 0.45f),
+                    Color.White.copy(alpha = 0.65f),
+                    accentColor.copy(alpha = 0.25f),
                     Color.Transparent
                   ),
                   center = echoPos,
-                  radius = 7.dp.toPx()
+                  radius = 5.5.dp.toPx()
                 ),
-                radius = 7.dp.toPx(),
+                radius = 5.5.dp.toPx(),
                 center = echoPos
               )
             }
@@ -594,7 +795,9 @@ private fun SimpleOrderDayRow(
             hasOrders = hasOrders,
             hasTip = hasTip,
             hasGas = hasGas,
-            record = record
+            record = record,
+            prevMonthDayOrders = prevMonthDayOrders,
+            prevMonthShortName = prevMonthShortName
           )
         }
       }
@@ -635,7 +838,9 @@ private fun SimpleOrderDayRow(
         hasOrders = hasOrders,
         hasTip = hasTip,
         hasGas = hasGas,
-        record = record
+        record = record,
+        prevMonthDayOrders = prevMonthDayOrders,
+        prevMonthShortName = prevMonthShortName
       )
     }
   }
@@ -650,9 +855,13 @@ private fun DayRowInnerContent(
   hasOrders: Boolean,
   hasTip: Boolean,
   hasGas: Boolean,
-  record: OrderDayEntity?
+  record: OrderDayEntity?,
+  prevMonthDayOrders: Int?,
+  prevMonthShortName: String
 ) {
   val themeColors = MaterialThemeColors
+  val currentOrdersCount = record?.orders ?: 0
+  val prevCount = prevMonthDayOrders ?: 0
 
   Row(
     modifier = Modifier
@@ -668,7 +877,7 @@ private fun DayRowInnerContent(
         .clip(RoundedCornerShape(10.dp))
         .background(
           when {
-            isToday -> themeColors.primary.copy(alpha = (0.85f + 0.15f * blinkGlowAlpha).coerceIn(0.75f, 1f))
+            isToday -> themeColors.primary.copy(alpha = (0.88f + 0.12f * blinkGlowAlpha).coerceIn(0.80f, 1f))
             themeColors.isDark -> Color(0xFF1E293B)
             else -> Color(0xFFF1F5F9)
           }
@@ -693,7 +902,7 @@ private fun DayRowInnerContent(
             fontWeight = FontWeight.SemiBold,
             lineHeight = 10.sp,
             color = if (isToday) {
-              Color.White.copy(alpha = (0.78f + 0.22f * blinkGlowAlpha).coerceIn(0.70f, 1f))
+              Color.White.copy(alpha = (0.82f + 0.18f * blinkGlowAlpha).coerceIn(0.75f, 1f))
             } else {
               themeColors.textSecondary
             }
@@ -701,7 +910,7 @@ private fun DayRowInnerContent(
         }
       }
 
-      // Blinking Live Indicator Dot on top-right corner of Today badge
+      // Smooth Live Indicator Dot on top-right corner of Today badge
       if (isToday) {
         Box(
           modifier = Modifier
@@ -709,26 +918,59 @@ private fun DayRowInnerContent(
             .padding(3.dp)
             .size(5.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = blinkGlowAlpha.coerceIn(0.25f, 1f)))
+            .background(Color.White.copy(alpha = blinkGlowAlpha.coerceIn(0.35f, 1f)))
         )
       }
     }
 
     Spacer(modifier = Modifier.width(12.dp))
 
-    // Orders Column
-    Text(
-      text = if (hasOrders) "${record?.orders}" else "Ord",
-      fontSize = 14.sp,
-      fontWeight = if (hasOrders) FontWeight.Bold else FontWeight.Medium,
-      color = if (hasOrders) themeColors.textPrimary else themeColors.textMuted,
-      textAlign = TextAlign.Center,
-      modifier = Modifier.weight(1f)
-    )
+    // Orders Column + Subtle Live Day-by-Day Comparison Delta
+    Column(
+      modifier = Modifier.weight(1f),
+      horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+      Text(
+        text = if (hasOrders) "$currentOrdersCount" else "Ord",
+        fontSize = 14.sp,
+        fontWeight = if (hasOrders) FontWeight.Bold else FontWeight.Medium,
+        color = if (hasOrders) themeColors.textPrimary else themeColors.textMuted,
+        textAlign = TextAlign.Center
+      )
+
+      if (hasOrders && prevCount > 0) {
+        val diff = currentOrdersCount - prevCount
+        val diffText = when {
+          diff > 0 -> "▲ +$diff vs $prevMonthShortName"
+          diff < 0 -> "▼ $diff vs $prevMonthShortName"
+          else -> "= $prevMonthShortName"
+        }
+        val diffColor = when {
+          diff > 0 -> ProfitGreen
+          diff < 0 -> WarningRed
+          else -> themeColors.textMuted
+        }
+        Text(
+          text = diffText,
+          fontSize = 9.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = diffColor,
+          maxLines = 1
+        )
+      } else if (isToday && prevCount > 0 && !hasOrders) {
+        Text(
+          text = "$prevMonthShortName D$day: $prevCount",
+          fontSize = 9.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = themeColors.primary,
+          maxLines = 1
+        )
+      }
+    }
 
     // Tip Column
     Text(
-      text = if (hasTip) String.format("%.2f", record?.tip) else "–",
+      text = if (hasTip) String.format(Locale.US, "%.2f", record?.tip) else "–",
       fontSize = 14.sp,
       fontWeight = if (hasTip) FontWeight.Bold else FontWeight.Medium,
       color = if (hasTip) ProfitGreen else themeColors.textMuted,
@@ -738,7 +980,7 @@ private fun DayRowInnerContent(
 
     // Gas Column
     Text(
-      text = if (hasGas) String.format("%.2f", record?.gas) else "–",
+      text = if (hasGas) String.format(Locale.US, "%.2f", record?.gas) else "–",
       fontSize = 14.sp,
       fontWeight = if (hasGas) FontWeight.Bold else FontWeight.Medium,
       color = if (hasGas) WarningRed else themeColors.textMuted,

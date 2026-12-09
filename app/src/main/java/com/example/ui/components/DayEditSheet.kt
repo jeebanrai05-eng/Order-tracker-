@@ -53,8 +53,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import com.example.data.OrderDayEntity
-import com.example.ui.theme.CyanPrimary
+import com.example.ui.theme.MaterialThemeColors
 import com.example.ui.theme.ProfitGreen
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,15 +65,18 @@ fun DayEditSheet(
   year: Int,
   currency: String,
   currentRecord: OrderDayEntity?,
+  prevMonthDayOrders: Int? = null,
+  prevMonthName: String = "",
   onDismiss: () -> Unit,
   onSave: (day: Int, orders: Int, tip: Double, gas: Double, notes: String) -> Unit,
   onClear: (day: Int) -> Unit
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val themeColors = MaterialThemeColors
 
   var ordersText by remember { mutableStateOf(if ((currentRecord?.orders ?: 0) > 0) currentRecord?.orders.toString() else "") }
-  var tipText by remember { mutableStateOf(if ((currentRecord?.tip ?: 0.0) > 0.0) String.format("%.3f", currentRecord?.tip) else "") }
-  var gasText by remember { mutableStateOf(if ((currentRecord?.gas ?: 0.0) > 0.0) String.format("%.3f", currentRecord?.gas) else "") }
+  var tipText by remember { mutableStateOf(if ((currentRecord?.tip ?: 0.0) > 0.0) String.format(Locale.US, "%.3f", currentRecord?.tip) else "") }
+  var gasText by remember { mutableStateOf(if ((currentRecord?.gas ?: 0.0) > 0.0) String.format(Locale.US, "%.3f", currentRecord?.gas) else "") }
   var notesText by remember { mutableStateOf(currentRecord?.notes ?: "") }
 
   ModalBottomSheet(
@@ -109,6 +113,14 @@ fun DayEditSheet(
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
           )
+          if ((prevMonthDayOrders ?: 0) > 0) {
+            Text(
+              text = "🔥 Benchmark ($prevMonthName Day $day): $prevMonthDayOrders orders",
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = themeColors.primary
+            )
+          }
         }
         IconButton(onClick = onDismiss) {
           Icon(Icons.Default.Close, contentDescription = "Close")
@@ -196,8 +208,8 @@ fun DayEditSheet(
               .clip(RoundedCornerShape(8.dp))
               .background(MaterialTheme.colorScheme.surfaceVariant)
               .clickable {
-                val current = tipText.toDoubleOrNull() ?: 0.0
-                tipText = String.format("%.3f", current + inc)
+                val current = tipText.replace(",", ".").toDoubleOrNull() ?: 0.0
+                tipText = String.format(Locale.US, "%.3f", current + inc)
               }
               .padding(horizontal = 10.dp, vertical = 4.dp)
           ) {
@@ -238,8 +250,8 @@ fun DayEditSheet(
               .clip(RoundedCornerShape(8.dp))
               .background(MaterialTheme.colorScheme.surfaceVariant)
               .clickable {
-                val current = gasText.toDoubleOrNull() ?: 0.0
-                gasText = String.format("%.3f", current + inc)
+                val current = gasText.replace(",", ".").toDoubleOrNull() ?: 0.0
+                gasText = String.format(Locale.US, "%.3f", current + inc)
               }
               .padding(horizontal = 10.dp, vertical = 4.dp)
           ) {
@@ -251,8 +263,8 @@ fun DayEditSheet(
       Spacer(modifier = Modifier.height(16.dp))
 
       val currentOrdersCount = ordersText.toIntOrNull() ?: 0
-      val currentTipAmount = tipText.toDoubleOrNull() ?: 0.0
-      val currentGasAmount = gasText.toDoubleOrNull() ?: 0.0
+      val currentTipAmount = tipText.replace(",", ".").toDoubleOrNull() ?: 0.0
+      val currentGasAmount = gasText.replace(",", ".").toDoubleOrNull() ?: 0.0
       val dayNetTipsGas = currentTipAmount - currentGasAmount
 
       // Live Shift Net Balance Card
@@ -280,12 +292,12 @@ fun DayEditSheet(
               text = "$currentOrdersCount Orders entered",
               fontSize = 11.sp,
               fontWeight = FontWeight.SemiBold,
-              color = CyanPrimary
+              color = themeColors.primary
             )
           }
 
           Text(
-            text = "${if (dayNetTipsGas >= 0) "+" else ""}${String.format("%.3f", dayNetTipsGas)} $currency",
+            text = "${if (dayNetTipsGas >= 0) "+" else ""}${String.format(Locale.US, "%.3f", dayNetTipsGas)} $currency",
             fontSize = 15.sp,
             fontWeight = FontWeight.ExtraBold,
             color = if (dayNetTipsGas >= 0) ProfitGreen else Color(0xFFFF5252)
@@ -317,12 +329,12 @@ fun DayEditSheet(
         Button(
           onClick = {
             val orders = ordersText.toIntOrNull() ?: 0
-            val tip = tipText.toDoubleOrNull() ?: 0.0
-            val gas = gasText.toDoubleOrNull() ?: 0.0
+            val tip = tipText.replace(",", ".").toDoubleOrNull() ?: 0.0
+            val gas = gasText.replace(",", ".").toDoubleOrNull() ?: 0.0
             onSave(day, orders, tip, gas, notesText)
             onDismiss()
           },
-          colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black),
+          colors = ButtonDefaults.buttonColors(containerColor = themeColors.primary, contentColor = Color.Black),
           shape = RoundedCornerShape(12.dp),
           modifier = Modifier
             .weight(2f)

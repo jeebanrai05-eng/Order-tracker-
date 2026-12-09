@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
@@ -62,12 +63,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.MainViewModel
+import com.example.ui.MonthComparisonState
 import com.example.ui.components.MONTH_NAMES
+import com.example.ui.theme.GoldPrimary
 import com.example.ui.theme.MaterialThemeColors
 import com.example.ui.theme.ProfitGreen
 import com.example.ui.theme.WarningRed
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.util.Locale
 
 @Composable
 fun ChartScreen(
@@ -83,8 +87,10 @@ fun ChartScreen(
   val summary by viewModel.monthlySummary.collectAsState()
   val settings by viewModel.settings.collectAsState()
   val ordersList by viewModel.ordersList.collectAsState()
+  val previousOrdersList by viewModel.previousMonthOrdersList.collectAsState()
+  val comparison by viewModel.monthComparison.collectAsState()
   val selectedMetric by viewModel.selectedMetric.collectAsState()
-  val monthName = MONTH_NAMES.getOrElse(month - 1) { "December" }
+  val monthName = MONTH_NAMES.getOrElse(month - 1) { "January" }
   val currentThemeColors = MaterialThemeColors
 
   var showMetricDropdown by remember { mutableStateOf(false) }
@@ -170,33 +176,61 @@ fun ChartScreen(
         )
       }
 
-      // Circular Save / Export Report Button
-      Box(
-        modifier = Modifier
-          .size(40.dp)
-          .shadow(
-            elevation = if (currentThemeColors.isDark) 2.dp else 3.dp,
-            shape = CircleShape,
-            ambientColor = Color.Black.copy(alpha = 0.08f)
-          )
-          .clip(CircleShape)
-          .background(currentThemeColors.cardBackground)
-          .border(1.dp, if (currentThemeColors.isDark) currentThemeColors.cardBorder else Color(0xFFE2E8F0), CircleShape)
-          .clickable {
-            scope.launch {
-              exportedText = viewModel.exportReport()
-              showExportDialog = true
-            }
-          }
-          .testTag("btn_export_report"),
-        contentAlignment = Alignment.Center
+      // Month-End Intro Button + Save/Export Report Button
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
       ) {
-        Icon(
-          imageVector = Icons.Default.Save,
-          contentDescription = "Export Report",
-          tint = currentThemeColors.primary,
-          modifier = Modifier.size(19.dp)
-        )
+        Box(
+          modifier = Modifier
+            .size(40.dp)
+            .shadow(
+              elevation = if (currentThemeColors.isDark) 2.dp else 3.dp,
+              shape = CircleShape,
+              ambientColor = Color.Black.copy(alpha = 0.08f)
+            )
+            .clip(CircleShape)
+            .background(currentThemeColors.cardBackground)
+            .border(1.dp, if (currentThemeColors.isDark) currentThemeColors.cardBorder else Color(0xFFE2E8F0), CircleShape)
+            .clickable { viewModel.launchMonthEndingIntro(year, month) }
+            .testTag("btn_chart_month_wrap"),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = Icons.Default.AutoAwesome,
+            contentDescription = "Play Month Performance Intro",
+            tint = GoldPrimary,
+            modifier = Modifier.size(18.dp)
+          )
+        }
+
+        Box(
+          modifier = Modifier
+            .size(40.dp)
+            .shadow(
+              elevation = if (currentThemeColors.isDark) 2.dp else 3.dp,
+              shape = CircleShape,
+              ambientColor = Color.Black.copy(alpha = 0.08f)
+            )
+            .clip(CircleShape)
+            .background(currentThemeColors.cardBackground)
+            .border(1.dp, if (currentThemeColors.isDark) currentThemeColors.cardBorder else Color(0xFFE2E8F0), CircleShape)
+            .clickable {
+              scope.launch {
+                exportedText = viewModel.exportReport()
+                showExportDialog = true
+              }
+            }
+            .testTag("btn_export_report"),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = Icons.Default.Save,
+            contentDescription = "Export Report",
+            tint = currentThemeColors.primary,
+            modifier = Modifier.size(19.dp)
+          )
+        }
       }
     }
 
@@ -324,6 +358,8 @@ fun ChartScreen(
     Spacer(modifier = Modifier.height(8.dp))
 
     val dayMap = ordersList.associateBy { it.day }
+    val prevDayMap = previousOrdersList.associateBy { it.day }
+
     val values = (1..daysInMonth).map { day ->
       val rec = dayMap[day]
       when (selectedMetric) {
@@ -333,7 +369,16 @@ fun ChartScreen(
         else -> (rec?.orders ?: 0).toFloat()
       }
     }
-    val hasAnyChartData = values.any { it > 0f }
+    val prevValues = (1..daysInMonth).map { day ->
+      val rec = prevDayMap[day]
+      when (selectedMetric) {
+        "Daily Tips" -> rec?.tip?.toFloat() ?: 0f
+        "Daily Gas" -> rec?.gas?.toFloat() ?: 0f
+        "Daily Profit" -> ((rec?.orders ?: 0) * settings.normalComm.toFloat() + (rec?.tip?.toFloat() ?: 0f) - (rec?.gas?.toFloat() ?: 0f)).coerceAtLeast(0f)
+        else -> (rec?.orders ?: 0).toFloat()
+      }
+    }
+    val hasAnyChartData = values.any { it > 0f } || prevValues.any { it > 0f }
     val total = values.sum()
     val avg = if (daysInMonth > 0) total / daysInMonth else 0f
 
@@ -383,23 +428,43 @@ fun ChartScreen(
             verticalAlignment = Alignment.CenterVertically
           ) {
             Text(
-              text = "Total: ${if (selectedMetric == "Daily Orders") total.toInt().toString() else "${settings.currency} ${String.format("%.2f", total)}"}",
+              text = "Total: ${if (selectedMetric == "Daily Orders") total.toInt().toString() else "${settings.currency} ${String.format(Locale.US, "%.2f", total)}"}",
               fontSize = 14.sp,
               fontWeight = FontWeight.ExtraBold,
               color = currentThemeColors.primary
             )
             Text(
-              text = "Avg: ${if (selectedMetric == "Daily Orders") String.format("%.1f", avg) else "${settings.currency} ${String.format("%.2f", avg)}"}",
+              text = "Avg: ${if (selectedMetric == "Daily Orders") String.format(Locale.US, "%.1f", avg) else "${settings.currency} ${String.format(Locale.US, "%.2f", avg)}"}",
               fontSize = 12.sp,
               fontWeight = FontWeight.Medium,
               color = currentThemeColors.textSecondary
             )
           }
 
-          Spacer(modifier = Modifier.height(12.dp))
+          Spacer(modifier = Modifier.height(6.dp))
+
+          // Legend for Present vs Previous Month Day-by-Day Chart
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(currentThemeColors.primary))
+              Spacer(modifier = Modifier.width(5.dp))
+              Text(monthName.take(3), fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = currentThemeColors.textSecondary)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(currentThemeColors.textMuted.copy(alpha = 0.4f)))
+              Spacer(modifier = Modifier.width(5.dp))
+              Text("${comparison.previousMonthName.take(3)} (Day-by-Day)", fontSize = 10.5.sp, color = currentThemeColors.textMuted)
+            }
+          }
+
+          Spacer(modifier = Modifier.height(10.dp))
 
           ThemedPerformanceBarChart(
             values = values,
+            prevValues = prevValues,
             daysInMonth = daysInMonth,
             primaryColor = currentThemeColors.primary,
             variantColor = currentThemeColors.variant,
@@ -409,6 +474,16 @@ fun ChartScreen(
         }
       }
     }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // ==========================================
+    // 3b. LIVE MONTH-OVER-MONTH & DAY-BY-DAY COMPARISON
+    // ==========================================
+    MonthComparisonSection(
+      comparison = comparison,
+      currency = settings.currency
+    )
 
     Spacer(modifier = Modifier.height(20.dp))
 
@@ -722,15 +797,205 @@ private fun SimpleFinancialCard(
 }
 
 @Composable
+private fun MonthComparisonSection(
+  comparison: MonthComparisonState,
+  currency: String
+) {
+  val themeColors = MaterialThemeColors
+  val mtdDelta = comparison.mtdOrdersDelta
+  val mtdColor = when {
+    mtdDelta > 0 -> ProfitGreen
+    mtdDelta < 0 -> WarningRed
+    else -> themeColors.textSecondary
+  }
+  val profitDelta = comparison.profitDelta
+  val profitColor = when {
+    profitDelta > 0.0 -> ProfitGreen
+    profitDelta < 0.0 -> WarningRed
+    else -> themeColors.textSecondary
+  }
+
+  Column(modifier = Modifier.fillMaxWidth()) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 2.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text = "⚡", fontSize = 13.sp)
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+          text = "LIVE MONTH COMPARISON",
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Bold,
+          color = themeColors.textSecondary,
+          letterSpacing = 0.5.sp
+        )
+      }
+
+      Text(
+        text = "${comparison.currentMonthName.take(3)} vs ${comparison.previousMonthName.take(3)}",
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.Bold,
+        color = themeColors.primary
+      )
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    Card(
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("card_month_comparison"),
+      shape = RoundedCornerShape(18.dp),
+      colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground),
+      elevation = CardDefaults.cardElevation(defaultElevation = if (themeColors.isDark) 0.dp else 2.dp),
+      border = BorderStroke(1.dp, if (themeColors.isDark) themeColors.cardBorder else Color(0xFFE2E8F0))
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        // Motivational banner
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(themeColors.primary.copy(alpha = if (themeColors.isDark) 0.14f else 0.08f))
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+          Text(
+            text = comparison.motivationHeadline,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = themeColors.primary
+          )
+        }
+
+        // Row 1: Same-Pace Comparison + Day Comparison
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          Column(
+            modifier = Modifier
+              .weight(1f)
+              .clip(RoundedCornerShape(12.dp))
+              .background(if (themeColors.isDark) Color(0xFF152036) else Color(0xFFF8FAFC))
+              .padding(12.dp)
+          ) {
+            Text(
+              text = "Pace (Day 1–${comparison.paceDayCutoff})",
+              fontSize = 10.5.sp,
+              color = themeColors.textMuted
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+              text = "${comparison.currentMtdOrders} vs ${comparison.previousMtdOrders}",
+              fontSize = 16.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = themeColors.textPrimary
+            )
+            val sign = if (mtdDelta >= 0) "+" else ""
+            Text(
+              text = "$sign$mtdDelta orders",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Bold,
+              color = mtdColor
+            )
+          }
+
+          Column(
+            modifier = Modifier
+              .weight(1f)
+              .clip(RoundedCornerShape(12.dp))
+              .background(if (themeColors.isDark) Color(0xFF152036) else Color(0xFFF8FAFC))
+              .padding(12.dp)
+          ) {
+            Text(
+              text = "Day ${comparison.todayDay} Matchup",
+              fontSize = 10.5.sp,
+              color = themeColors.textMuted
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+              text = "${comparison.todayOrders} vs ${comparison.prevSameDayOrders}",
+              fontSize = 16.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = themeColors.textPrimary
+            )
+            val daySign = if (comparison.todayDelta >= 0) "+" else ""
+            val dayColor = when {
+              comparison.todayDelta > 0 -> ProfitGreen
+              comparison.todayDelta < 0 -> WarningRed
+              else -> themeColors.textSecondary
+            }
+            Text(
+              text = "$daySign${comparison.todayDelta} today",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Bold,
+              color = dayColor
+            )
+          }
+        }
+
+        // Row 2: Net Earnings & Win Days
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Column {
+            Text(
+              text = "Net Profit Diff vs ${comparison.previousMonthName.take(3)}",
+              fontSize = 11.sp,
+              color = themeColors.textMuted
+            )
+            val pSign = if (profitDelta >= 0) "+" else ""
+            Text(
+              text = "$pSign${String.format(Locale.US, "%.2f", profitDelta)} $currency",
+              fontSize = 14.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = profitColor
+            )
+          }
+
+          Column(horizontalAlignment = Alignment.End) {
+            Text(
+              text = "Days Winning",
+              fontSize = 11.sp,
+              color = themeColors.textMuted
+            )
+            Text(
+              text = "🏆 ${comparison.daysBeatingLastMonth} days",
+              fontSize = 14.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = GoldPrimary
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
 private fun ThemedPerformanceBarChart(
   values: List<Float>,
+  prevValues: List<Float>,
   daysInMonth: Int,
   primaryColor: Color,
   variantColor: Color,
   gridColor: Color,
   labelColor: Color
 ) {
-  val maxValue = values.maxOrNull()?.coerceAtLeast(10f) ?: 10f
+  val maxCurrent = values.maxOrNull() ?: 0f
+  val maxPrev = prevValues.maxOrNull() ?: 0f
+  val maxValue = maxOf(maxCurrent, maxPrev).coerceAtLeast(10f)
   val scrollState = rememberScrollState()
 
   Column(modifier = Modifier.fillMaxWidth()) {
@@ -742,12 +1007,14 @@ private fun ThemedPerformanceBarChart(
     ) {
       Canvas(
         modifier = Modifier
-          .width((daysInMonth * 20).dp.coerceAtLeast(300.dp))
-          .height(160.dp)
+          .width((daysInMonth * 24).dp.coerceAtLeast(310.dp))
+          .height(165.dp)
       ) {
         val chartHeight = size.height - 16.dp.toPx()
-        val barWidth = 9.dp.toPx()
-        val spacing = (size.width - (daysInMonth * barWidth)) / (daysInMonth + 1)
+        val pairWidth = 13.dp.toPx()
+        val prevBarWidth = 5.dp.toPx()
+        val currBarWidth = 7.dp.toPx()
+        val spacing = (size.width - (daysInMonth * pairWidth)) / (daysInMonth + 1)
 
         listOf(0.25f, 0.5f, 0.75f).forEach { fraction ->
           val y = chartHeight * fraction
@@ -767,7 +1034,23 @@ private fun ThemedPerformanceBarChart(
         )
 
         values.forEachIndexed { i, v ->
-          val x = spacing + i * (barWidth + spacing)
+          val groupX = spacing + i * (pairWidth + spacing)
+          val prevV = prevValues.getOrElse(i) { 0f }
+
+          // Previous Month Ghost Comparison Bar (Left slim bar)
+          if (prevV > 0f) {
+            val prevH = (prevV / maxValue) * (chartHeight - 10.dp.toPx())
+            val prevTop = chartHeight - prevH
+            drawRoundRect(
+              color = labelColor.copy(alpha = 0.35f),
+              topLeft = Offset(groupX, prevTop),
+              size = Size(prevBarWidth, prevH),
+              cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+            )
+          }
+
+          // Current Month Bar (Right bright bar)
+          val currX = groupX + prevBarWidth + 1.dp.toPx()
           val barHeight = (v / maxValue) * (chartHeight - 10.dp.toPx())
           val topY = chartHeight - barHeight
 
@@ -778,15 +1061,15 @@ private fun ThemedPerformanceBarChart(
                 startY = topY,
                 endY = chartHeight
               ),
-              topLeft = Offset(x, topY),
-              size = Size(barWidth, barHeight),
+              topLeft = Offset(currX, topY),
+              size = Size(currBarWidth, barHeight),
               cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
             )
-          } else {
+          } else if (prevV <= 0f) {
             drawCircle(
               color = gridColor,
-              radius = 2.dp.toPx(),
-              center = Offset(x + barWidth / 2, chartHeight - 2.dp.toPx())
+              radius = 1.8.dp.toPx(),
+              center = Offset(groupX + pairWidth / 2f, chartHeight - 2.dp.toPx())
             )
           }
         }
