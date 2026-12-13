@@ -82,7 +82,22 @@ jobs:
 
       # Step 5: Run Automated Unit & Robolectric Tests
       - name: Run Tests
-        run: ./gradlew testDebugUnitTest --no-daemon --no-configuration-cache --no-build-cache --stacktrace -Djava.awt.headless=true
+        run: |
+          for attempt in 1 2 3; do
+            echo "Running unit tests (attempt $attempt/3)..."
+            EXTRA_FLAG=""
+            if [ "$attempt" -gt 1 ]; then
+              EXTRA_FLAG="--refresh-dependencies"
+            fi
+            if ./gradlew testDebugUnitTest --no-daemon --no-configuration-cache --no-build-cache --stacktrace -Djava.awt.headless=true $EXTRA_FLAG; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Attempt $attempt failed; retrying in 10s..."
+              sleep 10
+            fi
+          done
+          exit 1
 
       # Step 6: Build Signed Production APK
       - name: Build Signed Production APK
@@ -91,7 +106,22 @@ jobs:
           STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS || 'upload' }}
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon --no-configuration-cache --stacktrace -Djava.awt.headless=true
+        run: |
+          for attempt in 1 2 3; do
+            echo "Building release APK (attempt $attempt/3)..."
+            EXTRA_FLAG=""
+            if [ "$attempt" -gt 1 ]; then
+              EXTRA_FLAG="--refresh-dependencies"
+            fi
+            if ./gradlew assembleRelease --no-daemon --no-configuration-cache --stacktrace -Djava.awt.headless=true $EXTRA_FLAG; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Attempt $attempt failed; retrying in 10s..."
+              sleep 10
+            fi
+          done
+          exit 1
 
       # Step 7: Strict Release Verification & Manifest Generation
       - name: Verify Signed APK & Generate Update Manifest
