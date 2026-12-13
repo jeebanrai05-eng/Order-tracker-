@@ -2,11 +2,11 @@
   "versionCode": 13,
   "versionName": "2.1.3",
   "packageName": "com.ordercom",
-  "downloadUrl": "https://github.com/jeebanrai05-eng/Order-tracker-/releases/download/v2.1.3/app-release.apk",
-  "fileSize": 20701775,
-  "sha256": "0e1111d5613f265dd99db29c30f335907552f4871f87bd62c86631ade99122de",
+  "downloadUrl": "https://github.com/jeebanrai05-eng/Order-tracker-/releases/download/v1.0.4/app-release.apk",
+  "fileSize": 20698327,
+  "sha256": "5d82300cf777a0891d45bdc5cae3458c644e0c33c1a564edd6396e24873381b0",
   "certSha256": "2523424FDCA4A6EFAF07756779949EF531C579219488036E19426ADB5DFA9B95",
-  "releaseNotes": "Release v2.1.3: Real-time auto-save directly to device & cloud database, smooth 3D scroll & chart bar animations, floating Jump-to-Today pill, 1-tap +1 quick order logging, Smart Pace/Streak projection, and interactive bar chart inspector.",
-  "releaseDate": "2026-12-12",
+  "releaseNotes": "Release v1.0.4: Google Sign-In setup instructions, SHA-1 registration guidance, and self-update.",
+  "releaseDate": "2026-12-13",
   "isMandatory": false
 }
