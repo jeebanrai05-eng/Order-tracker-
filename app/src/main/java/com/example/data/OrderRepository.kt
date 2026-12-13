@@ -30,9 +30,9 @@ class OrderRepository(
     orderDao.getAllOrders().filter { it.year == year && it.month == month }
   }
 
-  suspend fun saveOrderDay(order: OrderDayEntity) = withContext(Dispatchers.IO) {
+  suspend fun saveOrderDay(order: OrderDayEntity): Boolean = withContext(Dispatchers.IO) {
     orderDao.insertOrUpdate(order)
-    // If logged in to Firebase, asynchronously mirror to Firestore without blocking local save
+    // If logged in to Firebase, directly mirror to Firestore without blocking local save
     val user = try { FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
     val fs = firestore
     if (user != null && fs != null) {
@@ -53,13 +53,15 @@ class OrderRepository(
           .collection("orders")
           .document(order.id)
           .set(map, SetOptions.merge())
-          .addOnFailureListener { err ->
-            Log.w("OrderRepository", "Background Firestore mirror skipped: ${err.localizedMessage}")
-          }
-      } catch (_: Exception) {
-        // Local save succeeded; cloud backup retries on manual sync
+          .await()
+        return@withContext true
+      } catch (e: CancellationException) {
+        throw e
+      } catch (err: Exception) {
+        Log.w("OrderRepository", "Direct Firestore mirror deferred: ${err.localizedMessage}")
       }
     }
+    false
   }
 
   suspend fun syncWithCloud(): Result<Int> = withContext(Dispatchers.IO) {

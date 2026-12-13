@@ -1,19 +1,26 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -35,12 +42,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -48,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -70,6 +82,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -79,6 +93,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.OrderDayEntity
 import com.example.ui.MainViewModel
 import com.example.ui.MonthComparisonState
+import com.example.ui.SmartInsightState
 import com.example.ui.components.DayEditSheet
 import com.example.ui.components.MONTH_NAMES
 import com.example.ui.components.MonthSelectorHeader
@@ -91,6 +106,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.abs
 
 private val SHORT_DAYS = arrayOf("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT")
 
@@ -107,11 +123,14 @@ fun OrdersScreen(
   val ordersMap by viewModel.ordersMap.collectAsState()
   val previousOrdersMap by viewModel.previousMonthOrdersMap.collectAsState()
   val monthComparison by viewModel.monthComparison.collectAsState()
+  val smartInsight by viewModel.smartInsight.collectAsState()
+  val daySaveStatus by viewModel.daySaveStatus.collectAsState()
   val settings by viewModel.settings.collectAsState()
   val monthName = MONTH_NAMES.getOrElse(month - 1) { "January" }
   val themeColors = MaterialThemeColors
   val scope = rememberCoroutineScope()
   val listState = rememberLazyListState()
+  val haptic = LocalHapticFeedback.current
 
   val editingDayFromVm by viewModel.editingDay.collectAsState()
   var editingDay by remember { mutableStateOf<Int?>(null) }
@@ -155,14 +174,30 @@ fun OrdersScreen(
     }
   }
 
-  val allDays = remember(daysInMonth) { (1..daysInMonth).toList() }
+  // Track whether Today's row is currently visible so we can show a floating scroll-to-today pill
+  val isTodayVisibleInViewport by remember(isViewingCurrentMonth, todayDay) {
+    derivedStateOf {
+      if (!isViewingCurrentMonth) true
+      else {
+        val todayIndex = (todayDay - 1).coerceAtLeast(0)
+        listState.layoutInfo.visibleItemsInfo.any { it.index == todayIndex }
+      }
+    }
+  }
 
-  Column(
+  val isScrolledDown by remember {
+    derivedStateOf {
+      listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 12
+    }
+  }
+
+  Box(
     modifier = modifier
       .fillMaxSize()
       .background(themeColors.backgroundDark)
       .statusBarsPadding()
   ) {
+    Column(modifier = Modifier.fillMaxSize()) {
     Spacer(modifier = Modifier.height(6.dp))
 
     // 1. Centered Month Selector Header: ( < )  December 2026 ▾  ( > )
@@ -282,9 +317,11 @@ fun OrdersScreen(
       }
     }
 
-    // 1c. Compact Live Day-by-Day & Month-vs-Previous-Month Comparison Strip
+    // 1c. Compact Live Day-by-Day & Month-vs-Previous-Month Comparison Strip + Streak/Earnings
     LiveComparisonBanner(
       comparison = monthComparison,
+      smartInsight = smartInsight,
+      currency = settings.currency,
       modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
     )
 
@@ -381,7 +418,7 @@ fun OrdersScreen(
       LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 110.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 114.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
       ) {
         items(animDaysInMonth, key = { it + 1 }) { idx ->
@@ -391,6 +428,15 @@ fun OrdersScreen(
           val prevDayOrders = previousOrdersMap[dayNum]?.orders
           val isToday = (animIsCurrentMonth && dayNum == todayDay)
 
+          // Smooth GPU depth-scroll scale & alpha based on item position in viewport
+          val scrollFraction by remember(idx) {
+            derivedStateOf {
+              computeViewportFocusFactor(listState, idx)
+            }
+          }
+          val scrollScale = 0.945f + (0.055f * scrollFraction)
+          val scrollAlpha = 0.76f + (0.24f * scrollFraction)
+
           SimpleOrderDayRow(
             day = dayNum,
             dayOfWeek = dayOfWeek,
@@ -399,14 +445,77 @@ fun OrdersScreen(
             record = record,
             prevMonthDayOrders = prevDayOrders,
             prevMonthShortName = monthComparison.previousMonthName.take(3),
-            onClick = { editingDay = dayNum }
+            onClick = {
+              viewModel.resetDaySaveStatus()
+              editingDay = dayNum
+            },
+            onQuickAddOrder = if (isToday) {
+              {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.quickIncrementOrder(dayNum, 1)
+              }
+            } else null,
+            modifier = Modifier
+              .animateItem(
+                fadeInSpec = tween(240),
+                fadeOutSpec = tween(180),
+                placementSpec = spring(stiffness = 380f, dampingRatio = 0.82f)
+              )
+              .graphicsLayer {
+                scaleX = scrollScale
+                scaleY = scrollScale
+                alpha = scrollAlpha
+              }
           )
         }
       }
     }
+    }
+
+    // Floating Jump-to-Today Pill when user scrolls away from Today's row
+    AnimatedVisibility(
+      visible = isViewingCurrentMonth && !isTodayVisibleInViewport && isScrolledDown,
+      enter = slideInVertically(tween(260)) { it / 2 } + scaleIn(spring(dampingRatio = 0.72f)) + fadeIn(tween(220)),
+      exit = slideOutVertically(tween(200)) { it / 2 } + scaleOut(tween(180)) + fadeOut(tween(180)),
+      modifier = Modifier
+        .align(Alignment.BottomEnd)
+        .padding(end = 18.dp, bottom = 104.dp)
+    ) {
+      Row(
+        modifier = Modifier
+          .testTag("btn_scroll_to_today_fab")
+          .shadow(8.dp, CircleShape, ambientColor = themeColors.primary.copy(alpha = 0.4f))
+          .clip(CircleShape)
+          .background(themeColors.primary)
+          .clickable {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            highlightReplayToken++
+            scope.launch {
+              val targetIndex = (todayDay - 4).coerceAtLeast(0)
+              listState.animateScrollToItem(targetIndex)
+            }
+          }
+          .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
+        Icon(
+          imageVector = Icons.Default.MyLocation,
+          contentDescription = "Scroll to Today",
+          tint = Color.Black,
+          modifier = Modifier.size(16.dp)
+        )
+        Text(
+          text = "Today ($todayDay)",
+          fontSize = 12.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = Color.Black
+        )
+      }
+    }
   }
 
-  // Edit Bottom Sheet Modal
+  // Edit Bottom Sheet Modal (with Real-Time Auto-Save to Room & Cloud Firestore)
   editingDay?.let { day ->
     DayEditSheet(
       day = day,
@@ -414,9 +523,13 @@ fun OrdersScreen(
       year = year,
       currency = settings.currency,
       currentRecord = ordersMap[day],
+      saveStatus = daySaveStatus,
       prevMonthDayOrders = previousOrdersMap[day]?.orders,
       prevMonthName = monthComparison.previousMonthName.take(3),
-      onDismiss = { editingDay = null },
+      onDismiss = {
+        editingDay = null
+        viewModel.resetDaySaveStatus()
+      },
       onSave = { d, orders, tip, gas, notes ->
         viewModel.saveDayRecord(d, orders, tip, gas, notes)
       },
@@ -427,12 +540,38 @@ fun OrdersScreen(
   }
 }
 
+private fun computeViewportFocusFactor(listState: LazyListState, itemIndex: Int): Float {
+  val layoutInfo = listState.layoutInfo
+  val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIndex } ?: return 0.55f
+  val viewportStart = layoutInfo.viewportStartOffset
+  val viewportEnd = layoutInfo.viewportEndOffset
+  val viewportHeight = (viewportEnd - viewportStart).coerceAtLeast(1)
+  val itemCenter = itemInfo.offset + itemInfo.size / 2f
+  val edgeFadeZone = (viewportHeight * 0.16f).coerceAtLeast(1f)
+  val distFromTop = (itemCenter - viewportStart).coerceAtLeast(0f)
+  val distFromBottom = (viewportEnd - itemCenter).coerceAtLeast(0f)
+  val edgeDist = minOf(distFromTop, distFromBottom)
+  return (edgeDist / edgeFadeZone).coerceIn(0f, 1f)
+}
+
 @Composable
 private fun LiveComparisonBanner(
   comparison: MonthComparisonState,
+  smartInsight: SmartInsightState,
+  currency: String,
   modifier: Modifier = Modifier
 ) {
   val themeColors = MaterialThemeColors
+  val animatedTodayOrders by animateIntAsState(
+    targetValue = comparison.todayOrders,
+    animationSpec = tween(380, easing = FastOutSlowInEasing),
+    label = "banner_today_orders"
+  )
+  val animatedMtdOrders by animateIntAsState(
+    targetValue = comparison.currentMtdOrders,
+    animationSpec = tween(420, easing = FastOutSlowInEasing),
+    label = "banner_mtd_orders"
+  )
   val mtdSign = if (comparison.mtdOrdersDelta >= 0) "+" else ""
   val todaySign = if (comparison.todayDelta >= 0) "+" else ""
   val mtdColor = when {
@@ -492,7 +631,7 @@ private fun LiveComparisonBanner(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
               Text(
-                text = "${comparison.todayOrders} vs ${comparison.prevSameDayOrders}",
+                text = "$animatedTodayOrders vs ${comparison.prevSameDayOrders}",
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = themeColors.textPrimary
@@ -537,7 +676,7 @@ private fun LiveComparisonBanner(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
               Text(
-                text = "${comparison.currentMtdOrders} vs ${comparison.previousMtdOrders}",
+                text = "$animatedMtdOrders vs ${comparison.previousMtdOrders}",
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = themeColors.textPrimary
@@ -556,16 +695,39 @@ private fun LiveComparisonBanner(
         }
       }
 
-      Spacer(modifier = Modifier.height(4.dp))
+      Spacer(modifier = Modifier.height(5.dp))
 
-      Text(
-        text = comparison.motivationHeadline,
-        fontSize = 10.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = themeColors.primary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = comparison.motivationHeadline,
+          fontSize = 10.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = themeColors.primary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f)
+        )
+
+        if (smartInsight.activeStreakDays > 0 || smartInsight.todayEarnings > 0.0) {
+          Spacer(modifier = Modifier.width(6.dp))
+          val badgeText = if (smartInsight.activeStreakDays > 0) {
+            "🔥${smartInsight.activeStreakDays}d • ${String.format(Locale.US, "%.1f", smartInsight.todayEarnings)} $currency"
+          } else {
+            "${String.format(Locale.US, "%.2f", smartInsight.todayEarnings)} $currency"
+          }
+          Text(
+            text = badgeText,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = GoldPrimary,
+            maxLines = 1
+          )
+        }
+      }
     }
   }
 }
@@ -580,6 +742,7 @@ private fun SimpleOrderDayRow(
   prevMonthDayOrders: Int?,
   prevMonthShortName: String,
   onClick: () -> Unit,
+  onQuickAddOrder: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   val themeColors = MaterialThemeColors
@@ -797,7 +960,8 @@ private fun SimpleOrderDayRow(
             hasGas = hasGas,
             record = record,
             prevMonthDayOrders = prevMonthDayOrders,
-            prevMonthShortName = prevMonthShortName
+            prevMonthShortName = prevMonthShortName,
+            onQuickAddOrder = onQuickAddOrder
           )
         }
       }
@@ -840,7 +1004,8 @@ private fun SimpleOrderDayRow(
         hasGas = hasGas,
         record = record,
         prevMonthDayOrders = prevMonthDayOrders,
-        prevMonthShortName = prevMonthShortName
+        prevMonthShortName = prevMonthShortName,
+        onQuickAddOrder = null
       )
     }
   }
@@ -857,7 +1022,8 @@ private fun DayRowInnerContent(
   hasGas: Boolean,
   record: OrderDayEntity?,
   prevMonthDayOrders: Int?,
-  prevMonthShortName: String
+  prevMonthShortName: String,
+  onQuickAddOrder: (() -> Unit)?
 ) {
   val themeColors = MaterialThemeColors
   val currentOrdersCount = record?.orders ?: 0
@@ -987,6 +1153,47 @@ private fun DayRowInnerContent(
       textAlign = TextAlign.Center,
       modifier = Modifier.weight(1f)
     )
+
+    // Instant +1 Order Quick Auto-Save Button on Today's row
+    if (onQuickAddOrder != null) {
+      Spacer(modifier = Modifier.width(4.dp))
+      val scopeQuick = rememberCoroutineScope()
+      val popScale = remember { Animatable(1f) }
+      Box(
+        modifier = Modifier
+          .testTag("btn_quick_add_today")
+          .graphicsLayer {
+            scaleX = popScale.value
+            scaleY = popScale.value
+          }
+          .clip(RoundedCornerShape(10.dp))
+          .background(themeColors.primary)
+          .clickable {
+            scopeQuick.launch {
+              popScale.animateTo(1.18f, tween(90))
+              popScale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 420f))
+            }
+            onQuickAddOrder()
+          }
+          .padding(horizontal = 9.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(
+            imageVector = Icons.Default.Add,
+            contentDescription = "Quick Add 1 Order",
+            tint = Color.Black,
+            modifier = Modifier.size(13.dp)
+          )
+          Text(
+            text = "1",
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Black,
+            color = Color.Black
+          )
+        }
+      }
+    }
   }
 }
 

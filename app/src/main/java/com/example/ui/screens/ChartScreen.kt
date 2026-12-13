@@ -1,11 +1,22 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
@@ -38,9 +50,11 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,14 +70,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.OrderDayEntity
 import com.example.ui.MainViewModel
 import com.example.ui.MonthComparisonState
+import com.example.ui.SmartInsightState
 import com.example.ui.components.MONTH_NAMES
 import com.example.ui.theme.GoldPrimary
 import com.example.ui.theme.MaterialThemeColors
@@ -89,9 +109,16 @@ fun ChartScreen(
   val ordersList by viewModel.ordersList.collectAsState()
   val previousOrdersList by viewModel.previousMonthOrdersList.collectAsState()
   val comparison by viewModel.monthComparison.collectAsState()
+  val smartInsight by viewModel.smartInsight.collectAsState()
   val selectedMetric by viewModel.selectedMetric.collectAsState()
   val monthName = MONTH_NAMES.getOrElse(month - 1) { "January" }
   val currentThemeColors = MaterialThemeColors
+
+  val animatedNetProfit by animateFloatAsState(
+    targetValue = summary.netProfit.toFloat(),
+    animationSpec = tween(550, easing = FastOutSlowInEasing),
+    label = "hero_net_profit"
+  )
 
   var showMetricDropdown by remember { mutableStateOf(false) }
   var showExportDialog by remember { mutableStateOf(false) }
@@ -270,7 +297,7 @@ fun ChartScreen(
           Spacer(modifier = Modifier.height(4.dp))
 
           Text(
-            text = "${settings.currency} ${String.format("%.3f", summary.netProfit)}",
+            text = "${settings.currency} ${String.format("%.3f", animatedNetProfit)}",
             fontSize = 28.sp,
             fontWeight = FontWeight.Black,
             color = Color.White,
@@ -465,7 +492,11 @@ fun ChartScreen(
           ThemedPerformanceBarChart(
             values = values,
             prevValues = prevValues,
+            dayMap = dayMap,
+            prevDayMap = prevDayMap,
             daysInMonth = daysInMonth,
+            selectedMetric = selectedMetric,
+            currency = settings.currency,
             primaryColor = currentThemeColors.primary,
             variantColor = currentThemeColors.variant,
             gridColor = currentThemeColors.dividerColor,
@@ -478,7 +509,18 @@ fun ChartScreen(
     Spacer(modifier = Modifier.height(20.dp))
 
     // ==========================================
-    // 3b. LIVE MONTH-OVER-MONTH & DAY-BY-DAY COMPARISON
+    // 3b. SMART INSIGHTS, STREAK & PROJECTION
+    // ==========================================
+    SmartInsightsSection(
+      smartInsight = smartInsight,
+      currency = settings.currency,
+      monthName = monthName
+    )
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // ==========================================
+    // 3c. LIVE MONTH-OVER-MONTH & DAY-BY-DAY COMPARISON
     // ==========================================
     MonthComparisonSection(
       comparison = comparison,
@@ -507,6 +549,22 @@ fun ChartScreen(
 
     Spacer(modifier = Modifier.height(8.dp))
 
+    val animatedCompleted by animateIntAsState(
+      targetValue = summary.completedOrders,
+      animationSpec = tween(420, easing = FastOutSlowInEasing),
+      label = "target_completed"
+    )
+    val animatedRemaining by animateIntAsState(
+      targetValue = summary.remainingOrders,
+      animationSpec = tween(420, easing = FastOutSlowInEasing),
+      label = "target_remaining"
+    )
+    val animatedDailyReq by animateFloatAsState(
+      targetValue = dailyRequired,
+      animationSpec = tween(420, easing = FastOutSlowInEasing),
+      label = "target_daily_req"
+    )
+
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -520,14 +578,14 @@ fun ChartScreen(
       )
       SimpleStatBox(
         title = "Completed",
-        value = "${summary.completedOrders}",
+        value = "$animatedCompleted",
         valueColor = ProfitGreen,
         icon = "✅",
         modifier = Modifier.weight(1f)
       )
       SimpleStatBox(
         title = "Remaining",
-        value = "${summary.remainingOrders}",
+        value = "$animatedRemaining",
         valueColor = WarningRed,
         icon = "⏳",
         modifier = Modifier.weight(1f)
@@ -564,7 +622,7 @@ fun ChartScreen(
         }
 
         Text(
-          text = String.format("%.1f", dailyRequired),
+          text = String.format("%.1f", animatedDailyReq),
           fontSize = 18.sp,
           fontWeight = FontWeight.ExtraBold,
           color = currentThemeColors.primary
@@ -984,19 +1042,201 @@ private fun MonthComparisonSection(
 }
 
 @Composable
+private fun SmartInsightsSection(
+  smartInsight: SmartInsightState,
+  currency: String,
+  monthName: String
+) {
+  val themeColors = MaterialThemeColors
+  val animatedProjectedOrders by animateIntAsState(
+    targetValue = smartInsight.projectedMonthOrders,
+    animationSpec = tween(480, easing = FastOutSlowInEasing),
+    label = "proj_orders"
+  )
+  val animatedProjectedProfit by animateFloatAsState(
+    targetValue = smartInsight.projectedMonthProfit.toFloat(),
+    animationSpec = tween(520, easing = FastOutSlowInEasing),
+    label = "proj_profit"
+  )
+  val monthProgress = (smartInsight.daysElapsedInMonth.toFloat() / smartInsight.totalDaysInMonth.coerceAtLeast(1).toFloat())
+    .coerceIn(0f, 1f)
+
+  Column(modifier = Modifier.fillMaxWidth()) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 2.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text = "🔮", fontSize = 13.sp)
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+          text = "SMART INSIGHTS & PROJECTION",
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Bold,
+          color = themeColors.textSecondary,
+          letterSpacing = 0.5.sp
+        )
+      }
+
+      Text(
+        text = "Day ${smartInsight.daysElapsedInMonth}/${smartInsight.totalDaysInMonth}",
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.Bold,
+        color = themeColors.primary
+      )
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    Card(
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("card_smart_insights"),
+      shape = RoundedCornerShape(18.dp),
+      colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground),
+      elevation = CardDefaults.cardElevation(defaultElevation = if (themeColors.isDark) 0.dp else 2.dp),
+      border = BorderStroke(1.dp, if (themeColors.isDark) themeColors.cardBorder else Color(0xFFE2E8F0))
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          Column(
+            modifier = Modifier
+              .weight(1f)
+              .clip(RoundedCornerShape(12.dp))
+              .background(if (themeColors.isDark) Color(0xFF152036) else Color(0xFFF8FAFC))
+              .padding(12.dp)
+          ) {
+            Text(
+              text = "Active Win Streak",
+              fontSize = 10.5.sp,
+              color = themeColors.textMuted
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+              text = "🔥 ${smartInsight.activeStreakDays} days",
+              fontSize = 16.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = if (smartInsight.activeStreakDays > 0) GoldPrimary else themeColors.textSecondary
+            )
+            Text(
+              text = "Avg ${String.format(Locale.US, "%.1f", smartInsight.avgOrdersPerActiveDay)} ord/day",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = themeColors.primary
+            )
+          }
+
+          Column(
+            modifier = Modifier
+              .weight(1f)
+              .clip(RoundedCornerShape(12.dp))
+              .background(if (themeColors.isDark) Color(0xFF152036) else Color(0xFFF8FAFC))
+              .padding(12.dp)
+          ) {
+            Text(
+              text = "$monthName Pace Est.",
+              fontSize = 10.5.sp,
+              color = themeColors.textMuted
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+              text = "$animatedProjectedOrders ord",
+              fontSize = 16.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = ProfitGreen
+            )
+            Text(
+              text = "$currency ${String.format(Locale.US, "%.2f", animatedProjectedProfit)}",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Bold,
+              color = themeColors.textPrimary
+            )
+          }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "Today's Shift Net Earnings",
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.Medium,
+              color = themeColors.textMuted
+            )
+            Text(
+              text = "$currency ${String.format(Locale.US, "%.2f", smartInsight.todayEarnings)}",
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = if (smartInsight.todayEarnings >= 0) ProfitGreen else WarningRed
+            )
+          }
+
+          LinearProgressIndicator(
+            progress = { monthProgress },
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(6.dp)
+              .clip(CircleShape),
+            color = themeColors.primary,
+            trackColor = themeColors.dividerColor.copy(alpha = 0.5f)
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
 private fun ThemedPerformanceBarChart(
   values: List<Float>,
   prevValues: List<Float>,
+  dayMap: Map<Int, OrderDayEntity>,
+  prevDayMap: Map<Int, OrderDayEntity>,
   daysInMonth: Int,
+  selectedMetric: String,
+  currency: String,
   primaryColor: Color,
   variantColor: Color,
   gridColor: Color,
   labelColor: Color
 ) {
+  val themeColors = MaterialThemeColors
+  val haptic = LocalHapticFeedback.current
+  val density = LocalDensity.current
   val maxCurrent = values.maxOrNull() ?: 0f
   val maxPrev = prevValues.maxOrNull() ?: 0f
   val maxValue = maxOf(maxCurrent, maxPrev).coerceAtLeast(10f)
   val scrollState = rememberScrollState()
+
+  val barGrowth = remember { Animatable(0f) }
+  LaunchedEffect(values, prevValues, selectedMetric) {
+    barGrowth.snapTo(0f)
+    barGrowth.animateTo(
+      targetValue = 1f,
+      animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing)
+    )
+  }
+
+  var inspectedDay by remember(values, selectedMetric) { mutableStateOf<Int?>(null) }
+
+  val chartTotalWidthDp = (daysInMonth * 24).dp.coerceAtLeast(310.dp)
+  val chartTotalWidthPx = with(density) { chartTotalWidthDp.toPx() }
+  val pairWidthPx = with(density) { 13.dp.toPx() }
+  val spacingPx = ((chartTotalWidthPx - (daysInMonth * pairWidthPx)) / (daysInMonth + 1)).coerceAtLeast(1f)
 
   Column(modifier = Modifier.fillMaxWidth()) {
     Row(
@@ -1007,14 +1247,25 @@ private fun ThemedPerformanceBarChart(
     ) {
       Canvas(
         modifier = Modifier
-          .width((daysInMonth * 24).dp.coerceAtLeast(310.dp))
+          .width(chartTotalWidthDp)
           .height(165.dp)
+          .testTag("canvas_performance_chart")
+          .pointerInput(daysInMonth, spacingPx, pairWidthPx) {
+            detectTapGestures { offset ->
+              val step = pairWidthPx + spacingPx
+              val idx = ((offset.x - spacingPx * 0.5f) / step)
+                .toInt()
+                .coerceIn(0, (daysInMonth - 1).coerceAtLeast(0))
+              val tappedDay = idx + 1
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              inspectedDay = if (inspectedDay == tappedDay) null else tappedDay
+            }
+          }
       ) {
         val chartHeight = size.height - 16.dp.toPx()
-        val pairWidth = 13.dp.toPx()
         val prevBarWidth = 5.dp.toPx()
         val currBarWidth = 7.dp.toPx()
-        val spacing = (size.width - (daysInMonth * pairWidth)) / (daysInMonth + 1)
+        val growth = barGrowth.value
 
         listOf(0.25f, 0.5f, 0.75f).forEach { fraction ->
           val y = chartHeight * fraction
@@ -1034,15 +1285,26 @@ private fun ThemedPerformanceBarChart(
         )
 
         values.forEachIndexed { i, v ->
-          val groupX = spacing + i * (pairWidth + spacing)
+          val dayNum = i + 1
+          val isInspected = (inspectedDay == dayNum)
+          val groupX = spacingPx + i * (pairWidthPx + spacingPx)
           val prevV = prevValues.getOrElse(i) { 0f }
+
+          if (isInspected) {
+            drawRoundRect(
+              color = primaryColor.copy(alpha = 0.14f),
+              topLeft = Offset(groupX - 3.dp.toPx(), 0f),
+              size = Size(pairWidthPx + 6.dp.toPx(), chartHeight),
+              cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+            )
+          }
 
           // Previous Month Ghost Comparison Bar (Left slim bar)
           if (prevV > 0f) {
-            val prevH = (prevV / maxValue) * (chartHeight - 10.dp.toPx())
+            val prevH = ((prevV / maxValue) * (chartHeight - 10.dp.toPx()) * growth).coerceAtLeast(2.dp.toPx())
             val prevTop = chartHeight - prevH
             drawRoundRect(
-              color = labelColor.copy(alpha = 0.35f),
+              color = labelColor.copy(alpha = if (isInspected) 0.7f else 0.35f),
               topLeft = Offset(groupX, prevTop),
               size = Size(prevBarWidth, prevH),
               cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
@@ -1051,13 +1313,13 @@ private fun ThemedPerformanceBarChart(
 
           // Current Month Bar (Right bright bar)
           val currX = groupX + prevBarWidth + 1.dp.toPx()
-          val barHeight = (v / maxValue) * (chartHeight - 10.dp.toPx())
+          val barHeight = (v / maxValue) * (chartHeight - 10.dp.toPx()) * growth
           val topY = chartHeight - barHeight
 
-          if (v > 0) {
+          if (v > 0f) {
             drawRoundRect(
               brush = Brush.verticalGradient(
-                colors = listOf(primaryColor, variantColor),
+                colors = if (isInspected) listOf(GoldPrimary, primaryColor) else listOf(primaryColor, variantColor),
                 startY = topY,
                 endY = chartHeight
               ),
@@ -1067,13 +1329,75 @@ private fun ThemedPerformanceBarChart(
             )
           } else if (prevV <= 0f) {
             drawCircle(
-              color = gridColor,
-              radius = 1.8.dp.toPx(),
-              center = Offset(groupX + pairWidth / 2f, chartHeight - 2.dp.toPx())
+              color = if (isInspected) primaryColor else gridColor,
+              radius = if (isInspected) 2.5.dp.toPx() else 1.8.dp.toPx(),
+              center = Offset(groupX + pairWidthPx / 2f, chartHeight - 2.dp.toPx())
             )
           }
         }
       }
+    }
+
+    // Tap-to-Inspect Day Breakdown Pill
+    AnimatedVisibility(
+      visible = inspectedDay != null,
+      enter = expandVertically(tween(220)) + fadeIn(tween(200)),
+      exit = shrinkVertically(tween(180)) + fadeOut(tween(150))
+    ) {
+      val selDay = inspectedDay ?: 1
+      val currRec = dayMap[selDay]
+      val prevOrd = prevDayMap[selDay]?.orders ?: 0
+      val currVal = values.getOrElse(selDay - 1) { 0f }
+      val prevVal = prevValues.getOrElse(selDay - 1) { 0f }
+      val formattedCurr = if (selectedMetric == "Daily Orders") "${currVal.toInt()}" else "$currency ${String.format(Locale.US, "%.2f", currVal)}"
+      val formattedPrev = if (selectedMetric == "Daily Orders") "${prevVal.toInt()}" else "$currency ${String.format(Locale.US, "%.2f", prevVal)}"
+
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(top = 6.dp, bottom = 4.dp)
+          .clip(RoundedCornerShape(10.dp))
+          .background(themeColors.primary.copy(alpha = if (themeColors.isDark) 0.16f else 0.10f))
+          .border(1.dp, themeColors.primary.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+          .padding(horizontal = 10.dp, vertical = 7.dp)
+          .testTag("chart_day_inspector"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Day $selDay: $formattedCurr  (Prev: $formattedPrev)",
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = themeColors.primary
+          )
+          Text(
+            text = "Orders: ${currRec?.orders ?: 0} (vs $prevOrd) • Tip: $currency ${String.format(Locale.US, "%.2f", currRec?.tip ?: 0.0)} • Gas: $currency ${String.format(Locale.US, "%.2f", currRec?.gas ?: 0.0)}",
+            fontSize = 10.sp,
+            color = themeColors.textSecondary
+          )
+        }
+        IconButton(
+          onClick = { inspectedDay = null },
+          modifier = Modifier.size(24.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = "Close Inspector",
+            tint = themeColors.textMuted,
+            modifier = Modifier.size(14.dp)
+          )
+        }
+      }
+    }
+
+    if (inspectedDay == null) {
+      Text(
+        text = "Tap any day bar to inspect breakdown",
+        fontSize = 10.sp,
+        color = labelColor.copy(alpha = 0.75f),
+        modifier = Modifier.padding(top = 2.dp)
+      )
     }
 
     Row(
@@ -1087,7 +1411,7 @@ private fun ThemedPerformanceBarChart(
           text = "$d",
           fontSize = 10.sp,
           fontWeight = FontWeight.SemiBold,
-          color = labelColor
+          color = if (inspectedDay == d) primaryColor else labelColor
         )
       }
     }

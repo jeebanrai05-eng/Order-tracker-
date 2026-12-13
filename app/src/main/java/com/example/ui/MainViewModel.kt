@@ -82,6 +82,23 @@ data class MonthComparisonState(
   val motivationHeadline: String = ""
 )
 
+enum class DaySaveStatus {
+  IDLE,
+  SAVING,
+  SAVED_LOCAL,
+  SAVED_CLOUD
+}
+
+data class SmartInsightState(
+  val activeStreakDays: Int = 0,
+  val avgOrdersPerActiveDay: Float = 0f,
+  val projectedMonthOrders: Int = 0,
+  val projectedMonthProfit: Double = 0.0,
+  val todayEarnings: Double = 0.0,
+  val daysElapsedInMonth: Int = 1,
+  val totalDaysInMonth: Int = 30
+)
+
 data class MonthEndingIntroData(
   val endedYear: Int,
   val endedMonth: Int,
@@ -160,6 +177,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   private val _editingDay = MutableStateFlow<Int?>(null)
   val editingDay: StateFlow<Int?> = _editingDay.asStateFlow()
+
+  private val _daySaveStatus = MutableStateFlow(DaySaveStatus.IDLE)
+  val daySaveStatus: StateFlow<DaySaveStatus> = _daySaveStatus.asStateFlow()
+
+  fun resetDaySaveStatus() {
+    _daySaveStatus.value = DaySaveStatus.IDLE
+  }
 
   private val _authError = MutableStateFlow<String?>(null)
   val authError: StateFlow<String?> = _authError.asStateFlow()
@@ -505,6 +529,75 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
   }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MonthComparisonState())
 
+  // Smart Pace, Streak & End-of-Month Earnings Projection
+  val smartInsight: StateFlow<SmartInsightState> = combine(
+    ordersList,
+    settings,
+    _selectedYear,
+    _selectedMonth
+  ) { orders, userSettings, selYear, selMonth ->
+    val cal = Calendar.getInstance().apply {
+      set(Calendar.YEAR, selYear)
+      set(Calendar.MONTH, selMonth - 1)
+      set(Calendar.DAY_OF_MONTH, 1)
+    }
+    val totalDays = cal.getActualMaximum(Calendar.DAY_OF_MONTH).coerceAtLeast(28)
+    val nowCal = Calendar.getInstance()
+    val isCurrentMonth = (selYear == nowCal.get(Calendar.YEAR) && selMonth == nowCal.get(Calendar.MONTH) + 1)
+    val todayD = nowCal.get(Calendar.DAY_OF_MONTH)
+    val elapsedDays = if (isCurrentMonth) todayD.coerceIn(1, totalDays) else totalDays
+
+    val byDay = orders.associateBy { it.day }
+    val anchorDay = if (isCurrentMonth) {
+      if ((byDay[todayD]?.orders ?: 0) > 0) todayD else (todayD - 1).coerceAtLeast(1)
+    } else {
+      orders.filter { it.orders > 0 }.maxOfOrNull { it.day } ?: 1
+    }
+    var streak = 0
+    var d = anchorDay
+    while (d >= 1 && (byDay[d]?.orders ?: 0) > 0) {
+      streak++
+      d--
+    }
+
+    val activeOrderDays = orders.count { it.orders > 0 }
+    val totalOrders = orders.sumOf { it.orders }
+    val avgPerActiveDay = if (activeOrderDays > 0) totalOrders.toFloat() / activeOrderDays.toFloat() else 0f
+
+    val projectedOrders = if (isCurrentMonth && elapsedDays > 0 && totalOrders > 0) {
+      ((totalOrders.toDouble() / elapsedDays.toDouble()) * totalDays.toDouble()).toInt()
+    } else {
+      totalOrders
+    }
+
+    val target = if (userSettings.targetOrders > 0) userSettings.targetOrders else 400
+    val projNormal = projectedOrders.coerceAtMost(target)
+    val projExtra = (projectedOrders - target).coerceAtLeast(0)
+    val projCommission = (projNormal * userSettings.normalComm) + (projExtra * userSettings.extraComm)
+    val avgNetTipsPerOrderDay = if (activeOrderDays > 0) {
+      (orders.sumOf { it.tip } - orders.sumOf { it.gas }) / elapsedDays.toDouble()
+    } else {
+      0.0
+    }
+    val projectedTipsGas = if (isCurrentMonth) avgNetTipsPerOrderDay * totalDays else (orders.sumOf { it.tip } - orders.sumOf { it.gas })
+    val projectedProfit = userSettings.baseSalary + projCommission + projectedTipsGas
+
+    val todayRec = byDay[if (isCurrentMonth) todayD else anchorDay]
+    val todayEarnings = if (todayRec != null) {
+      (todayRec.orders * userSettings.normalComm) + todayRec.tip - todayRec.gas
+    } else 0.0
+
+    SmartInsightState(
+      activeStreakDays = streak,
+      avgOrdersPerActiveDay = avgPerActiveDay,
+      projectedMonthOrders = projectedOrders,
+      projectedMonthProfit = projectedProfit,
+      todayEarnings = todayEarnings,
+      daysElapsedInMonth = elapsedDays,
+      totalDaysInMonth = totalDays
+    )
+  }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SmartInsightState())
+
   private fun computeMonthlySummary(orders: List<OrderDayEntity>, userSettings: UserSettings): MonthlySummary {
     val totalOrders = orders.sumOf { it.orders }
     val totalTips = orders.sumOf { it.tip }
@@ -579,15 +672,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     _selectedMonth.value = month
   }
 
-  fun saveDayRecord(day: Int, orders: Int, tip: Double, gas: Double, notes: String = "") {
+  fun saveDayRecord(
+    day: Int,
+    orders: Int,
+    tip: Double,
+    gas: Double,
+    notes: String = "",
+    targetYear: Int = _selectedYear.value,
+    targetMonth: Int = _selectedMonth.value
+  ) {
     viewModelScope.launch {
-      val year = _selectedYear.value
-      val month = _selectedMonth.value
-      val id = String.format("%04d-%02d-%02d", year, month, day)
+      _daySaveStatus.value = DaySaveStatus.SAVING
+      val id = String.format("%04d-%02d-%02d", targetYear, targetMonth, day)
       val entity = OrderDayEntity(
         id = id,
-        year = year,
-        month = month,
+        year = targetYear,
+        month = targetMonth,
         day = day,
         orders = orders,
         tip = tip,
@@ -595,8 +695,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         notes = notes,
         updatedAt = System.currentTimeMillis()
       )
-      orderRepository.saveOrderDay(entity)
+      val syncedCloud = orderRepository.saveOrderDay(entity)
+      _daySaveStatus.value = if (syncedCloud) DaySaveStatus.SAVED_CLOUD else DaySaveStatus.SAVED_LOCAL
     }
+  }
+
+  fun quickIncrementOrder(day: Int, delta: Int = 1) {
+    val year = _selectedYear.value
+    val month = _selectedMonth.value
+    val existing = ordersMap.value[day]
+    val newOrders = ((existing?.orders ?: 0) + delta).coerceAtLeast(0)
+    saveDayRecord(
+      day = day,
+      orders = newOrders,
+      tip = existing?.tip ?: 0.0,
+      gas = existing?.gas ?: 0.0,
+      notes = existing?.notes ?: "",
+      targetYear = year,
+      targetMonth = month
+    )
   }
 
   fun updateUserSettings(settings: UserSettings) {
